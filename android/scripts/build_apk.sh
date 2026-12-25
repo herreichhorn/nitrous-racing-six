@@ -38,7 +38,7 @@ if [ "${RR6_NATIVE_GPU:-0}" = 1 ]; then
     SOURCE=${RR6_NATIVE_SOURCE:-$ROOT/../nativer-renderer/quelle/rr6}
     XENOSRECOMP=${RR6_XENOSRECOMP:-$ROOT/../RidgeRacer6-Recompilation/out/build/xenosrecomp/XenosRecomp/XenosRecomp}
     [ -x "$XENOSRECOMP" ] || die "$XENOSRECOMP is missing."
-    grep -q takeDiscarded "$SOURCE/thirdparty/plume/plume_vulkan.h" ||
+    grep -q resolveAttachments "$SOURCE/thirdparty/plume/plume_render_interface_types.h" ||
         die "$SOURCE/thirdparty/plume is missing or without native/patches/plume.patch."
     NATIVE_GPU=(-DRR6_NATIVE_GPU=ON -DRR6_NATIVE_THIRDPARTY="$SOURCE/thirdparty" -DRR6_XENOSRECOMP="$XENOSRECOMP"
                 -DRR6_NATIVE_XEX="$GAME/default.xex")
