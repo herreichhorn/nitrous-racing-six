@@ -94,6 +94,19 @@ bool Rr6TouchControls() {
   return method && app.env->CallStaticBooleanMethod(app.type, method);
 }
 
+bool Rr6GpuBoost() {
+  const App app;
+  jmethodID method = app.Method("gpuBoost", "()Z");
+  return method && app.env->CallStaticBooleanMethod(app.type, method);
+}
+
+void Rr6SetGpuBoost(bool on) {
+  const App app;
+  if (jmethodID method = app.Method("setGpuBoost", "(Z)V")) {
+    app.env->CallStaticVoidMethod(app.type, method, static_cast<jboolean>(on));
+  }
+}
+
 void Rr6SetTouchControls(bool on) {
   const App app;
   if (jmethodID method = app.Method("setTouchControls", "(Z)V")) {

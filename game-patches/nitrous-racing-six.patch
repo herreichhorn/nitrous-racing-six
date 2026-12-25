@@ -3280,10 +3280,10 @@ index 0000000..7df9630
 +#endif  // REX_PLATFORM_MAC
 diff --git a/src/app_actions.h b/src/app_actions.h
 new file mode 100644
-index 0000000..7c8b533
+index 0000000..d2c3d7d
 --- /dev/null
 +++ b/src/app_actions.h
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,48 @@
 +// What the "Advanced" page of the menu does outside the game: save files, the
 +// log, the disc image and, on Android, the graphics driver and touch controls.
 +#pragma once
@@ -3301,6 +3301,8 @@ index 0000000..7c8b533
 +std::string Rr6DriverName();
 +bool Rr6TouchControls();
 +void Rr6SetTouchControls(bool on);
++bool Rr6GpuBoost();
++void Rr6SetGpuBoost(bool on);
 +
 +#elif REX_PLATFORM_MAC
 +
@@ -3332,7 +3334,7 @@ index 0000000..7c8b533
 +#endif
 diff --git a/src/app_name.h b/src/app_name.h
 new file mode 100644
-index 0000000..810e261
+index 0000000..52b0335
 --- /dev/null
 +++ b/src/app_name.h
 @@ -0,0 +1,7 @@
@@ -3341,7 +3343,7 @@ index 0000000..810e261
 +
 +namespace rr6 {
 +inline constexpr char kAppName[] = "Nitrous Racing Six";
-+inline constexpr char kAppVersion[] = "0.1";  // Android's own: AndroidManifest.xml
++inline constexpr char kAppVersion[] = "0.1-test1";  // Android's own: AndroidManifest.xml
 +}  // namespace rr6
 diff --git a/src/frame_stats.cpp b/src/frame_stats.cpp
 index 6f75b96..6d43af4 100644
@@ -4417,10 +4419,10 @@ index 0000000..a60b710
 +}  // namespace rr6::style
 diff --git a/src/pause_menu.cpp b/src/pause_menu.cpp
 new file mode 100644
-index 0000000..faed7c0
+index 0000000..64e8b34
 --- /dev/null
 +++ b/src/pause_menu.cpp
-@@ -0,0 +1,1063 @@
+@@ -0,0 +1,1076 @@
 +// The menu over the game: Esc, or Back + Start held for a second.
 +//
 +//   Keep playing      back to the game
@@ -4879,6 +4881,19 @@ index 0000000..faed7c0
 +       }},
 +      }},
 +      {"Advanced", AdvancedOptions()},
++#if REX_PLATFORM_ANDROID
++      {"Test", {
++      {"GPU boost", "Full clock for the graphics chip. Uses more battery.", false,
++       {"Off", "On"}, [] { return Rr6GpuBoost() ? 1 : 0; },
++       [](int choice) { Rr6SetGpuBoost(choice != 0); }},
++      OnOff("Fast copies", "Skips copies inside the graphics chip. Look for picture faults.",
++            "gpu_atalho_usar"),
++      {"Render size", "75% is less sharp but much easier to draw. For 720p only.", true,
++       {"100%", "75%"},
++       [] { return rex::cvar::Query<int32_t>("gpu_escala_render") == 75 ? 1 : 0; },
++       [](int choice) { Apply("gpu_escala_render", choice ? "75" : "100"); }},
++      }},
++#endif
 +  };
 +  if (OriginalSizeOnly()) {
 +    std::vector<Option>& graphics = pages.front().options;
