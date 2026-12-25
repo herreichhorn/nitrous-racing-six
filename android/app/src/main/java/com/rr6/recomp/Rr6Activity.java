@@ -475,7 +475,9 @@ public final class Rr6Activity extends SDLActivity
         }
         // This test version: the shortcut for copies can be switched in the menu, the chip's time is in the log.
         args.add("--gpu_atalho_resolve=true");
-        args.add("--gpu_cronometro=true");
+        if (new File(GpuSupport.KGSL_DEVICE_PATH).exists()) {
+            args.add("--gpu_cronometro=true");
+        }
         args.add("--log_flush_interval=1");
         return args.toArray(new String[0]);
     }
