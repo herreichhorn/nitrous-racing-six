@@ -32,10 +32,10 @@ space besides the `.iso`. What we measured, with the Turnip driver named below:
 | Device | Chip | 1280x720 | 1920x1080 |
 |---|---|---|---|
 | AYN Odin 3 Portal | Snapdragon 8 Elite, Adreno 830 | not measured | steady 60 fps |
-| AYN Thor | Snapdragon 8 Gen 2, Adreno 740 | steady 60 fps | 30 to 50 fps |
+| AYN Thor | Snapdragon 8 Gen 2, Adreno 740 | 48 to 60 fps, depending on the scene | 30 to 50 fps |
 
 Because of that the app only offers 1280x720 on Adreno chips with a number below 820. Chips slower than the Adreno 740
-have not been tested and may not reach 60 frames per second.
+have not been tested. Below 60 frames per second the game itself runs slower, because its speed is tied to them.
 
 1. Install `NitrousRacingSix-<version>-android.apk`. Android asks whether you allow apps from this source.
 2. **Snapdragon: choose a Turnip driver first.** Press *Graphics driver…* and pick a Turnip driver as a `.zip` file. We
