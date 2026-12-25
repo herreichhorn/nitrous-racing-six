@@ -87,6 +87,7 @@ public final class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        GpuBoost.cleanUp(this);
 
         baseDir = getExternalFilesDir(null);
         if (baseDir == null) {

@@ -109,6 +109,17 @@ public final class Rr6Activity extends SDLActivity
         return touchControls;
     }
 
+    static boolean gpuBoost() {
+        return mSingleton != null && GpuBoost.wanted(mSingleton);
+    }
+
+    static void setGpuBoost(boolean on) {
+        onActivity(activity -> {
+            GpuBoost.setWanted(activity, on);
+            activity.log(GpuBoost.gameInFront(activity, true));
+        });
+    }
+
     static void setTouchControls(boolean on) {
         touchControls = on;
         onActivity(activity -> {
@@ -214,6 +225,7 @@ public final class Rr6Activity extends SDLActivity
         @Override
         public void run() {
             fpsHandler.postDelayed(this, FPS_EVERY_MS);
+            log(GpuBoost.sample());
             int fps;
             try {
                 fps = nativeFps();
@@ -237,6 +249,67 @@ public final class Rr6Activity extends SDLActivity
         // Late enough for the game to have opened its log.
         fpsHandler.removeCallbacks(sendDisplayReport);
         fpsHandler.postDelayed(sendDisplayReport, 5000);
+    }
+
+    /** A line for the game's log; null = nothing to say. */
+    private void log(String line) {
+        if (line == null) {
+            return;
+        }
+        Log.i(TAG, line);
+        try {
+            nativeLog(line);
+        } catch (UnsatisfiedLinkError e) {
+            // The game's library is not loaded yet; logcat has it.
+        }
+    }
+
+    /**
+     * Hides the status bar and the navigation bar, again every time the game gets the focus back: on the AYN Thor a
+     * black strip stayed at the top. Says in the log where the picture then is.
+     */
+    private void hideBars() {
+        android.view.Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+            android.view.WindowInsetsController bars = window.getInsetsController();
+            if (bars != null) {
+                bars.setSystemBarsBehavior(
+                        android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(android.view.WindowInsets.Type.systemBars());
+            }
+        }
+        fpsHandler.removeCallbacks(reportWindow);
+        fpsHandler.postDelayed(reportWindow, 3000);
+    }
+
+    private final Runnable reportWindow = () -> {
+        if (mSurface == null) {
+            return;
+        }
+        int[] at = new int[2];
+        mSurface.getLocationOnScreen(at);
+        String bars = "";
+        android.view.WindowInsets insets = mSurface.getRootWindowInsets();
+        if (Build.VERSION.SDK_INT >= 30 && insets != null) {
+            bars = ", status bar " + (insets.isVisible(android.view.WindowInsets.Type.statusBars()) ? "shown" : "hidden")
+                    + ", navigation bar "
+                    + (insets.isVisible(android.view.WindowInsets.Type.navigationBars()) ? "shown" : "hidden")
+                    + ", insets " + insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                            | android.view.WindowInsets.Type.displayCutout());
+        }
+        android.util.DisplayMetrics screen = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(screen);
+        log("[window] picture at " + at[0] + "," + at[1] + ", " + mSurface.getWidth() + "x" + mSurface.getHeight()
+                + " of " + screen.widthPixels + "x" + screen.heightPixels + bars);
+    };
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideBars();
+        }
     }
 
     private final Runnable sendDisplayReport = () -> {
@@ -400,6 +473,9 @@ public final class Rr6Activity extends SDLActivity
         if (slow) {
             args.add("--rr6_max_lines=720");
         }
+        // This test version: the shortcut for copies can be switched in the menu, the chip's time is in the log.
+        args.add("--gpu_atalho_resolve=true");
+        args.add("--gpu_cronometro=true");
         args.add("--log_flush_interval=1");
         return args.toArray(new String[0]);
     }
@@ -411,6 +487,7 @@ public final class Rr6Activity extends SDLActivity
             return;
         }
         controls.onHostResume();
+        log(GpuBoost.gameInFront(this, true));
         fpsHandler.removeCallbacks(showFps);
         fpsHandler.postDelayed(showFps, FPS_EVERY_MS);
         if (inputManager != null) {
@@ -429,6 +506,7 @@ public final class Rr6Activity extends SDLActivity
             controls.setEditing(false);
         }
         releaseTouchState();
+        log(GpuBoost.gameInFront(this, false));
         LauncherActivity.markStarted(getApplicationContext());
         super.onPause();
     }
