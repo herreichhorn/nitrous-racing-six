@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Puts together what the app needs to make the game on the device.
 
-    make_kit.py <native build folder> <output folder> [<clang resource folder>]
+    make_kit.py [--with-shaders] <native build folder> <output folder> [<clang resource folder>]
+
+--with-shaders allows the native renderer's table of the game's shaders (see
+build_apk.sh). Such a kit is for one's own devices only.
 
 The kit holds our own code (compiled), the SDK's and Android's headers and link
 libraries, and the options of this very build. It holds nothing of the game: the
@@ -25,6 +28,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+with_shaders = "--with-shaders" in sys.argv
+if with_shaders:
+    sys.argv.remove("--with-shaders")
 build, kit = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 clang_folder = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
 
@@ -186,20 +192,22 @@ for i, word in enumerate(linker):
         skip = 1
     elif word.startswith(("--sysroot", "--dependency-file", "-L")):
         continue
-    elif word.endswith(".cpp.o"):
+    elif word.endswith((".cpp.o", ".c.o")):
         if Path(word.removesuffix(".o")).name in {source.name for source in translated}:
             continue
         if not own:
             arguments.append("@OBJECTS@")
+        if Path(word).name == "shader_cache.cpp.o" and not with_shaders:
+            fail("the game's shaders are among our own code (RR6_NATIVE_GPU)")
         name = f"{own:02d}-{Path(word).name}"
         run(strip, "-g", "-o", kit / "lib" / name, path)
         arguments.append(f"@KIT@/lib/{name}")
         own += 1
-    elif word.startswith("/") and word.endswith((".so",)):
+    elif "/" in word and word.endswith(".so"):
         arguments.append(f"@LIBS@/{Path(word).name}")
     elif word == "-lc++":  # it is in the app anyway
         arguments.append("@LIBS@/libc++_shared.so")
-    elif word.startswith("/"):
+    elif word.startswith("/") or (word.endswith(".a") and not word.startswith("-")):
         run(strip, "-g", "-o", kit / "lib" / path.name, path)
         arguments.append(f"@KIT@/lib/{path.name}")
     else:

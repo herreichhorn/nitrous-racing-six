@@ -11,6 +11,11 @@
 KEY=${RR6_KEYSTORE:-$HOME/nitrous-racing-six.keystore}
 ALIAS=nitrous
 APK=$WORK/build/apk/nitrous-racing-six.apk
+MARK=
+if [ "${RR6_NATIVE_GPU:-0}" = 1 ]; then  # see build_apk.sh: for your own devices only
+    APK=$WORK/build/apk-private/nitrous-racing-six-PRIVATE.apk
+    MARK=-PRIVATE
+fi
 DEST=${1:-$ROOT/dist}
 ANDROID_HOME=${ANDROID_HOME:-$(brew --prefix 2>/dev/null || echo /opt/homebrew)/share/android-commandlinetools}
 BT=${ANDROID_BUILD_TOOLS:-$ANDROID_HOME/build-tools/36.0.0}
@@ -62,7 +67,7 @@ else
 fi
 VERSION=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
 mkdir -p "$DEST"
-OUT=$DEST/NitrousRacingSix-$VERSION-android.apk
+OUT=$DEST/NitrousRacingSix-$VERSION$MARK-android.apk
 said=$(printf '%s\n' "$PASSWORD" | "$BT/apksigner" sign --ks "$KEY" --ks-pass stdin --ks-key-alias "$ALIAS" \
     --out "$OUT" "$APK" 2>&1) || { echo "$said" | grep -m1 -i exception; die "Not signed. Was the password right?"; }
 rm -f "$OUT.idsig"

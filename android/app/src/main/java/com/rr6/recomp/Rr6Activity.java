@@ -473,8 +473,7 @@ public final class Rr6Activity extends SDLActivity
         if (slow) {
             args.add("--rr6_max_lines=720");
         }
-        // This test version: the shortcut for copies can be switched in the menu, the chip's time is in the log.
-        args.add("--gpu_atalho_resolve=true");
+        // This test version: the chip's time is in the log.
         if (new File(GpuSupport.KGSL_DEVICE_PATH).exists()) {
             args.add("--gpu_cronometro=true");
         }
