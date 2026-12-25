@@ -25,7 +25,7 @@ BT=${ANDROID_BUILD_TOOLS:-$ANDROID_HOME/build-tools/36.0.0}
 # Asks for the password; what is typed does not show. Java's tools take plain ASCII only and say little about it.
 ask() {
     printf '%s ' "$1"
-    IFS= read -rs PASSWORD </dev/tty
+    IFS= read -rs PASSWORD </dev/tty || die "No password was typed."
     echo
     # What some terminals add by themselves: marks around pasted text, and when their window comes to the front.
     local mark
@@ -64,6 +64,9 @@ if [ ! -f "$KEY" ]; then
     echo "The key is made. Keep a copy of the file and the password."
 else
     ask "Password of $KEY:"
+    while [ -z "$PASSWORD" ]; do  # a stray Enter, for example from a terminal that starts the command by itself
+        ask "Nothing arrived. The password again:"
+    done
 fi
 VERSION=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
 mkdir -p "$DEST"
