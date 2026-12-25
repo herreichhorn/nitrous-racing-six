@@ -3334,7 +3334,7 @@ index 0000000..d2c3d7d
 +#endif
 diff --git a/src/app_name.h b/src/app_name.h
 new file mode 100644
-index 0000000..6153864
+index 0000000..52b0335
 --- /dev/null
 +++ b/src/app_name.h
 @@ -0,0 +1,7 @@
@@ -3343,7 +3343,7 @@ index 0000000..6153864
 +
 +namespace rr6 {
 +inline constexpr char kAppName[] = "Nitrous Racing Six";
-+inline constexpr char kAppVersion[] = "0.2-test1";  // Android's own: AndroidManifest.xml
++inline constexpr char kAppVersion[] = "0.1-test1";  // Android's own: AndroidManifest.xml
 +}  // namespace rr6
 diff --git a/src/frame_stats.cpp b/src/frame_stats.cpp
 index 6f75b96..6d43af4 100644

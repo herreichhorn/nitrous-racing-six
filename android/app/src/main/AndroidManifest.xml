@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.rr6.recomp"
     android:versionCode="14"
-    android:versionName="0.2-test1">
+    android:versionName="0.1-test1">
 
     <uses-feature android:name="android.hardware.vulkan.version"
         android:version="0x00400000" android:required="false" />
