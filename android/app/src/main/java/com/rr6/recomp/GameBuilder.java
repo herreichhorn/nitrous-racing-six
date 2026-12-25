@@ -50,22 +50,25 @@ final class GameBuilder {
     /** The programs, and the libraries the game is linked to. */
     static final class Tools {
         final File translator;
-        final File compiler;
-        final File linker;
+        final List<String> compiler;
+        final List<String> linker;
         final File libraries;
 
-        Tools(File translator, File compiler, File linker, File libraries) {
+        Tools(File translator, List<String> compiler, List<String> linker, File libraries) {
             this.translator = translator;
             this.compiler = compiler;
             this.linker = linker;
             this.libraries = libraries;
         }
 
-        /** Android only runs programs that were installed as an app's libraries. */
+        /**
+         * Android only runs programs that were installed as an app's libraries.
+         * Compiler and linker are one program, told by the first word which to be.
+         */
         static Tools inApp(File nativeLibraryDir) {
+            String llvm = new File(nativeLibraryDir, "libllvm_tool.so").getPath();
             return new Tools(new File(nativeLibraryDir, "librexglue_tool.so"),
-                    new File(nativeLibraryDir, "libclang_tool.so"),
-                    new File(nativeLibraryDir, "liblld_tool.so"), nativeLibraryDir);
+                    Arrays.asList(llvm, "clang"), Arrays.asList(llvm, "lld"), nativeLibraryDir);
         }
     }
 
@@ -162,8 +165,7 @@ final class GameBuilder {
         compileAll(generated);
         note("Compiled after " + seconds(start));
 
-        List<String> link = new ArrayList<>();
-        link.add(tools.linker.getPath());
+        List<String> link = new ArrayList<>(tools.linker);
         for (String word : options("link")) {
             if (word.equals("@OBJECTS@")) {
                 for (File object : sorted(new File(work, "objects"), ".o")) {
@@ -265,8 +267,7 @@ final class GameBuilder {
     }
 
     private List<String> compiler(List<String> options) {
-        List<String> command = new ArrayList<>();
-        command.add(tools.compiler.getPath());
+        List<String> command = new ArrayList<>(tools.compiler);
         command.addAll(options);
         return command;
     }

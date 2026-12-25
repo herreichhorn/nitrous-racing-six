@@ -173,7 +173,7 @@ public final class Rr6Activity extends SDLActivity
         }
         Log.i(TAG, "Game data root: " + gameRoot.getAbsolutePath());
         super.onCreate(savedInstanceState);
-        useFastestDisplayMode();
+        useSixtyHertz();
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         addTouchOverlay();
         addFpsLabel();
@@ -252,11 +252,12 @@ public final class Rr6Activity extends SDLActivity
     };
 
     /**
-     * Shows the 60 frames a second at 120 Hz where the display can: each is on
-     * screen for two refreshes, and a finished one waits 8 ms at most instead
-     * of 17. Only whole multiples of 60, so that all frames last equally long.
+     * Holds the display at 60 Hz, one refresh for each of the game's frames: on
+     * the Odin 3 about one frame a minute was then on screen for too long or too
+     * short, at 120 Hz about 48 (which in turn showed them some 16 to 33 ms
+     * sooner). Without 60 Hz, the lowest whole multiple of it.
      */
-    private void useFastestDisplayMode() {
+    private void useSixtyHertz() {
         Display display = getWindowManager().getDefaultDisplay();
         Display.Mode now = display.getMode();
         Display.Mode best = null;
@@ -265,7 +266,7 @@ public final class Rr6Activity extends SDLActivity
             boolean whole = Math.round(times) >= 1 && Math.abs(times - Math.round(times)) < 0.02f;
             if (whole && mode.getPhysicalWidth() == now.getPhysicalWidth()
                     && mode.getPhysicalHeight() == now.getPhysicalHeight()
-                    && (best == null || mode.getRefreshRate() > best.getRefreshRate())) {
+                    && (best == null || mode.getRefreshRate() < best.getRefreshRate())) {
                 best = mode;
             }
         }
@@ -295,7 +296,6 @@ public final class Rr6Activity extends SDLActivity
 
             @Override
             public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                // Android 15 holds games at 60 Hz unless their surface asks for more.
                 if (Build.VERSION.SDK_INT >= 30 && holder.getSurface().isValid()) {
                     holder.getSurface().setFrameRate(rate,
                             Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);

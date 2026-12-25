@@ -126,7 +126,22 @@ for path in sorted(used):
     shutil.copyfile(path, target)
 if clang_folder:  # the device's compiler needs its own headers, not the NDK's
     shutil.rmtree(kit / "clang", ignore_errors=True)
-    shutil.copytree(clang_folder / "include", kit / "clang/include")
+    source = clang_folder / "include"
+    wanted = [str(path.relative_to(resources / "include")) for path in used
+              if path.is_relative_to(resources / "include")]
+    done = set()
+    while wanted:  # and whatever those include
+        name = wanted.pop()
+        if name in done or not (source / name).is_file():
+            continue
+        done.add(name)
+        target = kit / "clang/include" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, target)
+        wanted += re.findall(r'^\s*#\s*include(?:_next)?\s*[<"]([^>"]+)[>"]',
+                             (source / name).read_text(errors="replace"), re.M)
+    if not done:
+        fail(f"no headers in {source}")
 
 
 def compile_options(words):
@@ -182,6 +197,8 @@ for i, word in enumerate(linker):
         own += 1
     elif word.startswith("/") and word.endswith((".so",)):
         arguments.append(f"@LIBS@/{Path(word).name}")
+    elif word == "-lc++":  # it is in the app anyway
+        arguments.append("@LIBS@/libc++_shared.so")
     elif word.startswith("/"):
         run(strip, "-g", "-o", kit / "lib" / path.name, path)
         arguments.append(f"@KIT@/lib/{path.name}")

@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -29,8 +30,8 @@ final class GameBuilderTest {
             stopper.setDaemon(true);
             stopper.start();
         }
-        GameBuilder.Tools tools = new GameBuilder.Tools(new File(args[0]), new File(args[1]),
-                new File(args[2]), new File(args[3]));
+        GameBuilder.Tools tools = new GameBuilder.Tools(new File(args[0]),
+                Arrays.asList(args[1]), Arrays.asList(args[2]), new File(args[3]));
         long start = System.nanoTime();
         try (InputStream kit = new FileInputStream(args[4])) {
             GameBuilder.build(tools, kit, new File(args[5]), new File(folder, "build"), program,

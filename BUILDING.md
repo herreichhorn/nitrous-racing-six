@@ -25,6 +25,7 @@ android/scripts/setup.sh                       # fetch the projects, apply the p
 android/scripts/codegen.sh /path/to/disc.iso   # or the extracted folder
 android/scripts/build_compiler.sh              # once: clang and lld for the device
 android/scripts/build_apk.sh                   # add "install" to install it by USB
+SMALLEST=1 android/scripts/build_apk.sh        # for a release: packed more tightly, takes minutes longer
 ```
 
 The APK is `work/build/apk/nitrous-racing-six.apk`, signed with a test key of your own (`work/debug.keystore`).

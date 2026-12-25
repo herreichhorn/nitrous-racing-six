@@ -161,10 +161,10 @@ index fa8d40d..922f48d 100755
  [notarization workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
  
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 51aa65a..36dc3e8 100755
+index 51aa65a..7245030 100755
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -17,9 +17,16 @@ set(RR6RECOMP_SOURCES
+@@ -17,14 +17,22 @@ set(RR6RECOMP_SOURCES
      src/host_thread_fixes.cpp
      src/fp_guard.cpp
      src/save_fixes.cpp
@@ -181,7 +181,13 @@ index 51aa65a..36dc3e8 100755
      src/achievements.cpp
      src/unlock_sound.cpp
      src/widescreen.cpp
-@@ -33,6 +40,7 @@ set(RR6RECOMP_SOURCES
+     src/depth_bias_fix.cpp
+     src/lod_bias_fix.cpp
++    src/movie_edges.cpp
+     src/dlc_install.cpp
+     src/language.cpp
+     src/frame_stats.cpp
+@@ -33,6 +41,7 @@ set(RR6RECOMP_SOURCES
      src/thread_stats.cpp
      src/gpu_choice.cpp
      src/wait_stats.cpp
@@ -189,7 +195,7 @@ index 51aa65a..36dc3e8 100755
  )
  
  if(WIN32)
-@@ -69,6 +77,9 @@ add_custom_command(TARGET rr6_recomp POST_BUILD
+@@ -69,6 +78,9 @@ add_custom_command(TARGET rr6_recomp POST_BUILD
  if(WIN32)
      target_link_libraries(rr6_recomp PRIVATE winmm dxgi d3d12)
  endif()
@@ -3326,7 +3332,7 @@ index 0000000..7c8b533
 +#endif
 diff --git a/src/app_name.h b/src/app_name.h
 new file mode 100644
-index 0000000..648b09e
+index 0000000..4e5a86e
 --- /dev/null
 +++ b/src/app_name.h
 @@ -0,0 +1,7 @@
@@ -3335,8 +3341,28 @@ index 0000000..648b09e
 +
 +namespace rr6 {
 +inline constexpr char kAppName[] = "Nitrous Racing Six";
-+inline constexpr char kAppVersion[] = "0.1-rc4";  // Android's own: AndroidManifest.xml
++inline constexpr char kAppVersion[] = "0.1-rc5";  // Android's own: AndroidManifest.xml
 +}  // namespace rr6
+diff --git a/src/frame_stats.cpp b/src/frame_stats.cpp
+index 6f75b96..6d43af4 100644
+--- a/src/frame_stats.cpp
++++ b/src/frame_stats.cpp
+@@ -24,6 +24,7 @@
+ #include <rex/ppc/context.h>
+ 
+ #include "generated/default/rr6_recomp_init.h"
++#include "skip_intro.h"
+ 
+ namespace {
+ 
+@@ -73,6 +74,7 @@ void CountFrame() {
+ // The game's swap routine: count the frame, then let it run as before.
+ REX_HOOK_RAW(sub_82259A28) {
+   CountFrame();
++  rr6::SkipIntroFrameEnd();
+   __imp__sub_82259A28(ctx, base);
+ }
+ 
 diff --git a/src/gpu_wait_pause.cpp b/src/gpu_wait_pause.cpp
 new file mode 100644
 index 0000000..bb6754a
@@ -3659,6 +3685,103 @@ index 19086d6..26a1bc4 100644
  #define RR6_ZERO_LOD_BIAS_DEFAULT false
  #elif REXGLUE_VERSION_MAJOR == 0 && REXGLUE_VERSION_MINOR == 10 && \
      REXGLUE_VERSION_PATCH == 0 && REXGLUE_VERSION_TWEAK >= 100
+diff --git a/src/movie_edges.cpp b/src/movie_edges.cpp
+new file mode 100644
+index 0000000..a1e9ae7
+--- /dev/null
++++ b/src/movie_edges.cpp
+@@ -0,0 +1,74 @@
++// Movies at 1080p: no grey line on the right and at the bottom.
++//
++// The game draws a movie into the upper left 1280x720 of a 1440x800 picture, the rest of which stays grey, and then
++// that part across the screen, as one quad moved up and left by half a pixel (Direct3D 9 wants that for a 1:1 copy).
++// The renderer takes the half pixel back. At 1.5x it takes back only a third of a pixel of the game's, half a real
++// one, so that nothing is left uncovered at the edges whether or not a game moves its quads (GetHostViewportInfo in
++// the SDK's util/draw.cpp). This quad then lies a quarter of a real pixel too far up and left, and its last pixels
++// are mixed with a quarter of the grey next to the movie: 0x20 where the movie is black.
++//
++// So the quad gets that quarter back here. The movie is then copied exactly, and nothing else is touched: not the
++// race, which is brought to the screen by quads that show their whole source.
++
++#include "movie_edges.h"
++
++#include <cmath>
++
++#include <rex/cvar.h>
++#include <rex/hook.h>
++#include <rex/ppc/context.h>
++
++#include "generated/default/rr6_recomp_init.h"
++
++namespace {
++
++constexpr uint32_t kCorners = 4;
++constexpr uint32_t kStride = 24;  // x, y, z, u, v, colour - from the upper left corner, clockwise
++constexpr uint32_t kU = 12;
++constexpr uint32_t kV = 16;
++
++constexpr float kPixelX = 2.0f / 1280;  // of the game's, on a screen from -1 to 1
++constexpr float kPixelY = 2.0f / 720;
++constexpr float kMissing = 0.5f - 1.0f / 3.0f;  // of a pixel of the game's
++
++float Load(uint8_t* base, uint32_t address) {
++  PPCRegister value{};
++  value.u32 = REX_LOAD_U32(address);
++  return value.f32;
++}
++
++void Add(uint8_t* base, uint32_t address, float difference) {
++  PPCRegister value{};
++  value.f32 = Load(base, address) + difference;
++  REX_STORE_U32(address, value.u32);
++}
++
++bool Near(float a, float b) {
++  return std::fabs(a - b) < 0.0001f;
++}
++
++}  // namespace
++
++namespace rr6 {
++
++void StraightenMovie(uint8_t* base, uint32_t vertices, uint32_t count, uint32_t stride) {
++  // Read once: a change in the menu applies from the next start on.
++  static const bool scaled_by_half = rex::cvar::Query<bool>("resolution_scale_1_5x");
++  if (!scaled_by_half || count != kCorners || stride != kStride) {
++    return;
++  }
++  const uint32_t last = vertices + 2 * kStride;  // the lower right corner
++  if (!Near(Load(base, vertices), -1.0f - kPixelX / 2) ||
++      !Near(Load(base, vertices + 4), 1.0f + kPixelY / 2) ||
++      !Near(Load(base, last), 1.0f - kPixelX / 2) ||
++      !Near(Load(base, last + 4), -1.0f + kPixelY / 2) ||
++      !Near(Load(base, last + kU), 1280.0f / 1440) || !Near(Load(base, last + kV), 720.0f / 800)) {
++    return;
++  }
++  for (uint32_t i = 0; i < kCorners; ++i) {
++    Add(base, vertices + i * kStride, kPixelX * kMissing);
++    Add(base, vertices + i * kStride + 4, -kPixelY * kMissing);
++  }
++}
++
++}  // namespace rr6
+diff --git a/src/movie_edges.h b/src/movie_edges.h
+new file mode 100644
+index 0000000..2e02b6f
+--- /dev/null
++++ b/src/movie_edges.h
+@@ -0,0 +1,11 @@
++// The opening movie at 1080p (movie_edges.cpp).
++#pragma once
++
++#include <cstdint>
++
++namespace rr6 {
++
++// For every 2D draw, when its vertices are written. vertices: guest address.
++void StraightenMovie(uint8_t* base, uint32_t vertices, uint32_t count, uint32_t stride);
++
++}  // namespace rr6
 diff --git a/src/name_entry.cpp b/src/name_entry.cpp
 new file mode 100644
 index 0000000..4c3b81d
@@ -5643,11 +5766,25 @@ index 2d59ae7..d6920a4 100644
  void RemoveQuitPrompt();
  
 diff --git a/src/rr6_recomp_app.h b/src/rr6_recomp_app.h
-index 78ff141..5d90a81 100755
+index 78ff141..64f3777 100755
 --- a/src/rr6_recomp_app.h
 +++ b/src/rr6_recomp_app.h
-@@ -16,11 +16,15 @@
- #endif
+@@ -4,23 +4,24 @@
+ 
+ #pragma once
+ 
+-#include <rex/rex_app.h>
+-#include <rex/ui/overlay/achievement_notification.h>
+-
+-#ifdef __APPLE__
+ #include <cstdlib>
+ 
+ #include <rex/filesystem.h>
+ #include <rex/input/flags.h>
+ #include <rex/logging.h>
+-#endif
++#include <rex/rex_app.h>
++#include <rex/ui/overlay/achievement_notification.h>
  
  #include "achievements.h"
 +#include "app_actions.h"
@@ -5662,7 +5799,7 @@ index 78ff141..5d90a81 100755
  #include "thread_stats.h"
  #include "timer_resolution.h"
  
-@@ -34,15 +38,22 @@ class Rr6RecompApp : public rex::ReXApp {
+@@ -34,15 +35,23 @@ class Rr6RecompApp : public rex::ReXApp {
          PPCImageConfig));
    }
  
@@ -5680,12 +5817,29 @@ index 78ff141..5d90a81 100755
 +#endif
    }
  
-+#ifdef __APPLE__
++#if defined(__APPLE__) || defined(__ANDROID__)
    void OnPostInitLogging() override {
++#ifdef __APPLE__
 +    rr6::PlaceImportedSaves();
      // Configure MoltenVK before SetupPresentation loads the Vulkan driver.
      // Its serial dispatch queue preserves submission order while keeping
      // drawable acquisition off the UI thread and the SDK's queue mutex.
+@@ -53,10 +62,12 @@ class Rr6RecompApp : public rex::ReXApp {
+     const char* queue_submits = std::getenv("MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS");
+     REXLOG_INFO("MoltenVK synchronous queue submits: {}",
+                 queue_submits ? queue_submits : "driver default");
++#endif
+ 
+-    // Finder and Terminal may launch from a different working directory.
+-    // Resolve the default SDL mapping database beside the executable, while
+-    // preserving an explicit custom mapping path.
++    // Finder and Terminal may launch from a different working directory, and on
++    // Android it is none of the app's. Resolve the default SDL mapping database
++    // beside the executable (Android: in the app's folder), while preserving an
++    // explicit custom mapping path.
+     if (REXCVAR_GET(hid_mappings_file) == "gamecontrollerdb.txt") {
+       REXCVAR_SET(hid_mappings_file,
+                  (rex::filesystem::GetExecutableFolder() / "gamecontrollerdb.txt").string());
 @@ -64,11 +75,13 @@ class Rr6RecompApp : public rex::ReXApp {
    }
  #endif
@@ -6380,10 +6534,10 @@ index 0000000..d40ee87
 +    "P c2abdb3b8c5608ba5005741f04ddd96d010000000000000066c3dc5e2c1d4f2b0100000000400000080000000e01000000000108c003000000000000000000000000",
 diff --git a/src/skip_intro.cpp b/src/skip_intro.cpp
 new file mode 100644
-index 0000000..cb9c247
+index 0000000..114c89e
 --- /dev/null
 +++ b/src/skip_intro.cpp
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,101 @@
 +// Starts with the opening movie: no logos, no Pac-Man.
 +//
 +// What the player sees first is run by the menu job (0x823B03B4), a state machine: its phase is at +64, a ring of
@@ -6397,6 +6551,13 @@ index 0000000..cb9c247
 +// Coming back to the title later, the game goes from phase 0 to 2 and has never needed the start screen.
 +//
 +// So the start screen is not asked for, and phase 1 ends as soon as the loader is done.
++//
++// Shortly before the movie, phase 6 draws the menu for a single frame, white background and all. The start screen
++// would have covered it; without it, it is a white flash on the black screen. So the 2D of that frame is hidden.
++
++#include "skip_intro.h"
++
++#include <atomic>
 +
 +#include <rex/cvar.h>
 +#include <rex/hook.h>
@@ -6416,9 +6577,40 @@ index 0000000..cb9c247
 +constexpr uint32_t kLoaded = 3;
 +constexpr uint32_t kPhaseOver = 5;  // the event that ends phase 1
 +
++// Should the menu ever be there for longer, it is not the flash: the player must see it, and the movie as well.
++constexpr int kMostHiddenFrames = 3;
++
 +bool g_skipping = false;  // the game's main thread only
 +
++std::atomic<bool> g_hiding{false};      // from the end of the loading until the menu's frame is over
++std::atomic<int> g_hidden_draws{0};     // in the current frame
++std::atomic<int> g_hidden_frames{0};
++
 +}  // namespace
++
++namespace rr6 {
++
++bool SkipIntroHides2D() {
++  if (!g_hiding.load(std::memory_order_relaxed)) {
++    return false;
++  }
++  g_hidden_draws.fetch_add(1, std::memory_order_relaxed);
++  return true;
++}
++
++void SkipIntroFrameEnd() {
++  if (!g_hiding.load(std::memory_order_relaxed)) {
++    return;
++  }
++  const int draws = g_hidden_draws.exchange(0, std::memory_order_relaxed);
++  const int frames = draws ? ++g_hidden_frames : g_hidden_frames.load();
++  if (frames >= kMostHiddenFrames || (frames && !draws)) {
++    g_hiding = false;
++    REXLOG_INFO("[start] hid the menu before the movie: {} frame(s)", frames);
++  }
++}
++
++}  // namespace rr6
 +
 +// Asks for a screen. Phase 0 is the only one that asks for the start screen.
 +REX_HOOK_RAW(sub_82116D38) {
@@ -6440,12 +6632,30 @@ index 0000000..cb9c247
 +    return;
 +  }
 +  g_skipping = false;
++  g_hiding = true;
 +  const uint32_t events = ctx.r3.u32 + 72;
 +  const uint32_t at = REX_LOAD_U32(events + 68);
 +  REX_STORE_U32(events + at * 4, kPhaseOver);
 +  REX_STORE_U32(events + 68, (at + 1) & 15);
 +  REXLOG_INFO("[start] loaded, on to the opening movie");
 +}
+diff --git a/src/skip_intro.h b/src/skip_intro.h
+new file mode 100644
+index 0000000..18f82c0
+--- /dev/null
++++ b/src/skip_intro.h
+@@ -0,0 +1,11 @@
++// What the rest of the game's hooks do for rr6_skip_intro (skip_intro.cpp).
++#pragma once
++
++namespace rr6 {
++
++// Whether the 2D being drawn now is to stay invisible.
++bool SkipIntroHides2D();
++// The game is about to hand over a finished frame.
++void SkipIntroFrameEnd();
++
++}  // namespace rr6
 diff --git a/src/thread_stats.cpp b/src/thread_stats.cpp
 index e66f7b1..2e075d6 100644
 --- a/src/thread_stats.cpp
@@ -6564,3 +6774,31 @@ index abdf7f8..7b4b06d 100644
  }
  
  }  // namespace rr6
+diff --git a/src/widescreen.cpp b/src/widescreen.cpp
+index 016244a..b5d973b 100755
+--- a/src/widescreen.cpp
++++ b/src/widescreen.cpp
+@@ -42,6 +42,8 @@
+ #include <rex/ppc/context.h>
+ 
+ #include "generated/default/rr6_recomp_init.h"
++#include "movie_edges.h"
++#include "skip_intro.h"
+ 
+ REXCVAR_DEFINE_DOUBLE(rr6_aspect_ratio, 0.0, "RR6",
+                       "Aspect ratio of the 3D view (width / height), e.g. 2.3889 for 3440x1440. "
+@@ -318,6 +320,14 @@ REX_HOOK_RAW(sub_82253E00) {
+ // EndVertices(device)
+ REX_HOOK_RAW(sub_82254080) {
+   if (tl_2d_depth > 0 && tl_capture.address != 0) {
++    if (rr6::SkipIntroHides2D()) {
++      // All corners at one spot: nothing left to fill.
++      for (uint32_t i = 0; i < tl_capture.count && tl_capture.stride >= 8; ++i) {
++        StoreFloat(base, tl_capture.address + i * tl_capture.stride, 0.0f);
++        StoreFloat(base, tl_capture.address + i * tl_capture.stride + 4, 0.0f);
++      }
++    }
++    rr6::StraightenMovie(base, tl_capture.address, tl_capture.count, tl_capture.stride);
+     Remap2DDraw(base, tl_capture);
+   }
+   tl_capture = VertexCapture{};

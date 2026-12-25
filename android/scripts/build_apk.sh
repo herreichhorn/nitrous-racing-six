@@ -29,7 +29,7 @@ for f in "$NDK/build/cmake/android.toolchain.cmake" "$JAR" "$BT/aapt2" "$BT/d8" 
 done
 [ -f "$GAME_SRC/generated/default/sources.cmake" ] || die "Run android/scripts/codegen.sh first."
 COMPILER=$WORK/compiler/ready
-[ -x "$COMPILER/clang" ] || die "Run android/scripts/build_compiler.sh first."
+[ -x "$COMPILER/llvm" ] || die "Run android/scripts/build_compiler.sh first."
 
 echo "== Native libraries =="
 cmake -S "$APP/cpp" -B "$NATIVE" -G Ninja \
@@ -50,11 +50,11 @@ for name in librexruntime.so librexgpu-xenos.so libSDL3.so librex_android_gpu_dr
     [ -n "$src" ] || die "$name was not built."
     "$TC/bin/llvm-strip" --strip-unneeded -o "$LIBS/$name" "$src"
 done
-cp "$TC/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$LIBS/"
+"$TC/bin/llvm-strip" --strip-unneeded -o "$LIBS/libc++_shared.so" \
+    "$TC/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
 # Programs, but Android only installs (and runs) files with such names.
 "$TC/bin/llvm-strip" --strip-all -o "$LIBS/librexglue_tool.so" "$SDK/out/android-arm64/rexglue"
-cp "$COMPILER/clang" "$LIBS/libclang_tool.so"
-cp "$COMPILER/lld" "$LIBS/liblld_tool.so"
+cp "$COMPILER/llvm" "$LIBS/libllvm_tool.so"
 
 echo "== Kit =="
 KIT=$WORK/build/kit
@@ -75,8 +75,9 @@ javac --release 17 -nowarn -encoding UTF-8 -classpath "$JAR" -d "$OUT/classes" @
 (cd "$OUT/classes" && zip -q -r "$OUT/classes.jar" .)
 "$BT/d8" --release --min-api 29 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar"
 cp "$OUT/dex/classes.dex" "$OUT/stage/"
-(cd "$OUT/stage" && zip -q -X "$OUT/base.apk" classes.dex && zip -q -X -r "$OUT/base.apk" lib)
-"$BT/zipalign" -f -P 16 4 "$OUT/base.apk" "$OUT/aligned.apk"
+(cd "$OUT/stage" && zip -q -X -9 "$OUT/base.apk" classes.dex && zip -q -X -9 -r "$OUT/base.apk" lib)
+# SMALLEST=1 packs it more tightly: some 3% less, for a few minutes more.
+"$BT/zipalign" -f ${SMALLEST:+-z} -P 16 4 "$OUT/base.apk" "$OUT/aligned.apk"
 
 # A test key of your own (for a release see sign_release.sh), kept outside build/: Android only updates an app
 # (and keeps its saves) when the key stays the same.
