@@ -99,7 +99,7 @@ public final class Rr6Activity extends SDLActivity
 
     // For the game's menu, which asks on its own thread (touch_gamepad_jni.cpp).
     private static volatile String driverName = "";
-    private static volatile boolean touchControls = true;
+    private static volatile boolean touchControls;
 
     static String driverName() {
         return driverName;
@@ -393,6 +393,12 @@ public final class Rr6Activity extends SDLActivity
             args.add("--android_gpu_driver_dir=" + turnipDir.getAbsolutePath() + "/");
             args.add("--android_gpu_driver_name=" + TurnipDriverManager.TURNIP_LIB);
             args.add("--android_tmp_dir=" + getCacheDir().getAbsolutePath());
+        }
+        String renderer = LauncherActivity.queryEglGpuInfo()[0];
+        boolean slow = GpuSupport.onlyOriginalResolution(renderer);
+        Log.i(TAG, "Graphics chip: " + renderer + (slow ? ", 720p only" : ""));
+        if (slow) {
+            args.add("--rr6_max_lines=720");
         }
         args.add("--log_flush_interval=1");
         return args.toArray(new String[0]);

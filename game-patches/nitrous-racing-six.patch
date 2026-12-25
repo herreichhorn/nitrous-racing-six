@@ -4417,10 +4417,10 @@ index 0000000..a60b710
 +}  // namespace rr6::style
 diff --git a/src/pause_menu.cpp b/src/pause_menu.cpp
 new file mode 100644
-index 0000000..efdb607
+index 0000000..faed7c0
 --- /dev/null
 +++ b/src/pause_menu.cpp
-@@ -0,0 +1,1024 @@
+@@ -0,0 +1,1063 @@
 +// The menu over the game: Esc, or Back + Start held for a second.
 +//
 +//   Keep playing      back to the game
@@ -4457,6 +4457,7 @@ index 0000000..efdb607
 +#include <map>
 +#include <memory>
 +#include <string>
++#include <string_view>
 +#include <system_error>
 +#include <utility>
 +#include <vector>
@@ -4486,6 +4487,10 @@ index 0000000..efdb607
 +
 +REXCVAR_DEFINE_BOOL(rr6_show_fps, false, "RR6",
 +                    "Show the game's frame rate in the top left corner of the picture.");
++
++REXCVAR_DEFINE_INT32(rr6_max_lines, 0, "RR6",
++                     "The highest resolution offered, in lines; 0 = all of them. The Android app "
++                     "sets it to 720 on graphics chips that are too slow for more.");
 +
 +REXCVAR_DECLARE(std::string, rr6_quit_key);
 +REXCVAR_DECLARE(std::string, rr6_player_name);
@@ -4632,7 +4637,15 @@ index 0000000..efdb607
 +  int lines, smoothing, filtering;
 +};
 +constexpr Mode kModes[] = {{720, 0, 0}, {kQualityLines, 2, 2}};
++constexpr int kPerformance = 0;
 +constexpr int kQuality = 1;  // also what the game starts with (config/, rr6-android/config/)
++
++// On a graphics chip that is too slow for anything above the original size
++// (rr6_max_lines) that is the only one, and Quality is not offered.
++bool OriginalSizeOnly() {
++  const int most = REXCVAR_GET(rr6_max_lines);
++  return most > 0 && most < 1080;
++}
 +
 +void ApplyMode(int mode) {
 +  SetLines(kModes[mode].lines);
@@ -4659,7 +4672,7 @@ index 0000000..efdb607
 +
 +// Everything on these pages but the name and the language.
 +void RestoreDefaults() {
-+  ApplyMode(kQuality);
++  ApplyMode(OriginalSizeOnly() ? kPerformance : kQuality);
 +  ApplyDisplayVSync(true);
 +#if !REX_PLATFORM_ANDROID
 +  ApplyFullScreen(true);
@@ -4759,8 +4772,8 @@ index 0000000..efdb607
 +  return options;
 +}
 +
-+const std::vector<Page>& Pages() {
-+  static const std::vector<Page> pages = {
++std::vector<Page> MakePages() {
++  std::vector<Page> pages = {
 +      {"Graphics", {
 +      {"Mode", "Performance runs lightest, Quality looks best.", false,
 +       {"Performance", "Quality"},
@@ -4867,6 +4880,23 @@ index 0000000..efdb607
 +      }},
 +      {"Advanced", AdvancedOptions()},
 +  };
++  if (OriginalSizeOnly()) {
++    std::vector<Option>& graphics = pages.front().options;
++    std::erase_if(graphics, [](const Option& option) {
++      return std::string_view(option.label) == "Mode";
++    });
++    for (Option& option : graphics) {
++      if (std::string_view(option.label) == "Resolution") {
++        option = {"Resolution", "This graphics chip is too slow for a higher one.", false,
++                  {"720p"}, [] { return Lines() == 720 ? 0 : -1; }, [](int) { SetLines(720); }};
++      }
++    }
++  }
++  return pages;
++}
++
++const std::vector<Page>& Pages() {
++  static const std::vector<Page> pages = MakePages();
 +  return pages;
 +}
 +
@@ -5143,8 +5173,10 @@ index 0000000..efdb607
 +        } else {
 +          TextIn(list, 20 * u_, a, b, kWhite, value);
 +        }
-+        Arrow(list, ImVec2(value_left + arrow * 0.5f, y + row_height * 0.5f), -1);
-+        Arrow(list, ImVec2(right - arrow * 0.5f, y + row_height * 0.5f), 1);
++        if (option.choices.size() > 1) {
++          Arrow(list, ImVec2(value_left + arrow * 0.5f, y + row_height * 0.5f), -1);
++          Arrow(list, ImVec2(right - arrow * 0.5f, y + row_height * 0.5f), 1);
++        }
 +      }
 +
 +      const Option& option = options[option_];
@@ -5163,7 +5195,7 @@ index 0000000..efdb607
 +             lines && language ? "Quit and start the game again to use the new settings."
 +             : lines           ? "Quit and start the game again to use the new resolution."
 +                               : "Quit and start the game again to use the new language.");
-+      } else if (!option.open) {
++      } else if (!option.open && option.choices.size() > 1) {
 +        Text(list, 17 * u_, ImVec2(left, foot + 36 * u_), kQuiet,
 +             option.at_restart ? "Takes effect the next time you start the game."
 +                               : "Takes effect right away.");
@@ -5180,7 +5212,7 @@ index 0000000..efdb607
 +        REXLOG_INFO("[menu] {}", option.label);
 +        option.open();
 +      }
-+    } else if (change != 0) {
++    } else if (change != 0 && option.choices.size() > 1) {
 +      const int choices = static_cast<int>(option.choices.size());
 +      const int now = option.get();
 +      int next = now < 0 ? (change > 0 ? 0 : choices - 1) : Wrap(now + change, choices);
@@ -5393,6 +5425,13 @@ index 0000000..efdb607
 +void InstallPauseMenu(rex::ui::ImGuiDrawer* drawer, std::filesystem::path config_path) {
 +  g_drawer = drawer;
 +  g_config_path = std::move(config_path);
++  // The graphics module is loaded, so its settings are known, but has not
++  // started, so it takes this resolution.
++  if (OriginalSizeOnly() && Lines() > 720) {
++    REXLOG_INFO("[menu] {}p is too much for this graphics chip: Performance, 720p", Lines());
++    ApplyMode(kPerformance);
++    SaveSettings();
++  }
 +  g_running_lines = Lines();
 +  g_running_language = Language();
 +  SetMenuRequestHandler([] {
@@ -5447,10 +5486,10 @@ index 0000000..efdb607
 +}  // namespace rr6
 diff --git a/src/pause_menu.h b/src/pause_menu.h
 new file mode 100644
-index 0000000..bbe8af4
+index 0000000..ed57aad
 --- /dev/null
 +++ b/src/pause_menu.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +// The menu over the game: keep playing, settings, achievements, quit.
 +// See pause_menu.cpp.
 +#pragma once
@@ -5470,7 +5509,9 @@ index 0000000..bbe8af4
 +namespace rr6 {
 +
 +// Called once the window and its overlay drawer exist (UI thread), after
-+// InstallOverlayInput. Settings changed in the menu are kept in config_path.
++// InstallOverlayInput, and before the graphics backend starts: a resolution too
++// high for the graphics chip (rr6_max_lines) is taken back here. Settings
++// changed in the menu are kept in config_path.
 +void InstallPauseMenu(rex::ui::ImGuiDrawer* drawer, std::filesystem::path config_path);
 +
 +// Starts the game with `start`, now or, if the player has not given a name yet,

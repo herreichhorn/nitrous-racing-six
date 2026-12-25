@@ -111,7 +111,7 @@ public final class TouchControlsView extends View {
     float opacity = 0.75f;
     boolean haptics = true;
     boolean hideWithGamepad = true;
-    private boolean enabled = true;
+    private boolean enabled = false;  // the menu turns them on: Advanced, Touch controls
 
     // State.
     private boolean editing;

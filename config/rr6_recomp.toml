@@ -6,7 +6,8 @@
 user_language = 1
 
 # What the menu calls "Quality": 1080p. For 1280x720, what the Xbox 360 drew:
-# resolution_scale_1_5x = false.
+# resolution_scale_1_5x = false. On an Adreno chip below the 820 the app
+# goes back to 720p by itself.
 resolution_scale = 1
 resolution_scale_1_5x = true
 swap_post_effect = "fxaa_extreme"

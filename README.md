@@ -11,12 +11,13 @@ translates the game's program and builds it for your device. After that it start
 
 Not affiliated with or endorsed by Bandai Namco Entertainment, who own Ridge Racer and its trademarks.
 
-**Status: 0.1, the first public version.** It has been tested on two devices: an AYN Odin 3 Portal and a MacBook Air
-with an M5.
+**Status: 0.1, the first public version.** It has been tested on three devices: an AYN Odin 3 Portal, an AYN Thor and a
+MacBook Air with an M5.
 
 ## What it can do
 
-- 1280x720 like on the Xbox 360, or sharper at 1920x1080 or 2560x1440 (needs a much faster graphics chip)
+- 1280x720 like on the Xbox 360, or sharper at 1920x1080 or 2560x1440 (needs a much faster graphics chip; not offered
+  on slower Adreno chips, see below)
 - 60 frames per second (more is not possible: the game's speed is tied to it)
 - anti-aliasing (FXAA) and texture filtering
 - a menu in the game for picture, sound, player name and language, with the modes *Performance* and *Quality*
@@ -26,19 +27,35 @@ with an M5.
 ## Android
 
 **You need** a 64-bit ARM device with Android 10 or later, a fast graphics chip with Vulkan, and about 7 GB of free
-space besides the `.iso`. Everything has been tested on a Snapdragon 8 Elite (Adreno 830) only. Slower chips will
-probably need the mode *Performance*, and may not reach 60 frames per second.
+space besides the `.iso`. What we measured, with the Turnip driver named below:
+
+| Device | Chip | 1280x720 | 1920x1080 |
+|---|---|---|---|
+| AYN Odin 3 Portal | Snapdragon 8 Elite, Adreno 830 | not measured | steady 60 fps |
+| AYN Thor | Snapdragon 8 Gen 2, Adreno 740 | steady 60 fps | 30 to 50 fps |
+
+Because of that the app only offers 1280x720 on Adreno chips with a number below 820. Chips slower than the Adreno 740
+have not been tested and may not reach 60 frames per second.
 
 1. Install `NitrousRacingSix-<version>-android.apk`. Android asks whether you allow apps from this source.
-2. **Snapdragon: choose a Turnip driver first.** Press *Graphics driver…* and pick a Turnip driver as a `.zip` file, for
-   example from [Banners-Turnip](https://github.com/The412Banner/Banners-Turnip/releases). In our test at 1080p the game
-   ran at a steady 60 frames per second with it, and at 55 to 58 in races with the device's own driver. A driver is a
-   program that runs inside the app: only use one from a source you trust.
+2. **Snapdragon: choose a Turnip driver first.** Press *Graphics driver…* and pick a Turnip driver as a `.zip` file. We
+   used the ones by [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases):
+
+   | Graphics chip | File |
+   |---|---|
+   | Adreno 8xx (Odin 3) | `Turnip_Gen8_V41.zip` |
+   | Adreno 7xx (Thor) | `Turnip_v27.0.0-R4.zip` |
+
+   On the Odin 3 at 1080p the game ran at a steady 60 frames per second with it, and at 55 to 58 in races with the
+   device's own driver. A driver is a program that runs inside the app: only use one from a source you trust.
 3. Press *Choose disc image…* and pick your `.iso`. The app copies the game files (6.5 GB) and builds the game. Building
    takes about a minute on an Odin 3. Leave the app open meanwhile.
 
 **The menu** opens with *Back*, with the controller's home button, with *MENU* on the screen, or by holding Back + Start
-for a second. Its last page, *Advanced*, has the graphics driver, the controls on the screen, your saves and the log.
+for a second. Its last page, *Advanced*, has the graphics driver, your saves and the log.
+
+**Without a controller:** tap *MENU*, then *Settings, Advanced, Touch controls* for buttons on the screen. They are off at
+first.
 
 If the game ends within its first 30 seconds, the next start opens a page on which you can change the driver and the
 settings.

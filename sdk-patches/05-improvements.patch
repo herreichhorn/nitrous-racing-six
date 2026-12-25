@@ -1333,7 +1333,7 @@ index 536009e1..206fcc24 100644
  namespace rex::perf {
  
 diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
-index 81e33b16..d00a3510 100644
+index 81e33b16..93517f6c 100644
 --- a/src/core/threading_posix.cpp
 +++ b/src/core/threading_posix.cpp
 @@ -29,6 +29,9 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
@@ -1413,6 +1413,85 @@ index 81e33b16..d00a3510 100644
    }
  #else
    const auto since_epoch = deadline.time_since_epoch();
+@@ -867,6 +914,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     return (uint64_t(1) << cpu_count) - 1;
+ #else
+     cpu_set_t cpu_set;
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return 0;
++    }
+ #if REX_PLATFORM_ANDROID
+     if (sched_getaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t), &cpu_set) != 0) {
+       assert_always();
+@@ -900,6 +951,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+         CPU_SET(i, &cpu_set);
+       }
+     }
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return;
++    }
+ #if REX_PLATFORM_ANDROID
+     if (sched_setaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t), &cpu_set) != 0) {
+       assert_always();
+@@ -916,6 +971,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     WaitStarted();
+     int policy;
+     sched_param param{};
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return -1;
++    }
+     int ret = pthread_getschedparam(thread_, &policy, &param);
+     if (ret != 0) {
+       return -1;
+@@ -928,6 +987,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     WaitStarted();
+     sched_param param{};
+     param.sched_priority = new_priority;
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return;
++    }
+     int result = pthread_setschedparam(thread_, SCHED_FIFO, &param);
+     if (result != 0) {
+       switch (result) {
+@@ -961,6 +1024,16 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       return;
+     }
+ 
++    // A thread that has ended has nothing to wake, and its pthread_t may already
++    // be joined: Android's C library aborts the process when asked about one
++    // (seen when quitting while guest threads were on their way out). The state
++    // turns to kFinished under this mutex before the thread ends, so while it is
++    // held the pthread_t of a thread that has not finished stays valid.
++    std::unique_lock<std::mutex> state_lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return;
++    }
++
+ #if defined(__SWITCH__)
+     // Horizon does not deliver signals, so there is no way to interrupt another
+     // thread to make it run the call. The callback is queued and runs when the
+@@ -985,6 +1058,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     int result = pthread_sigqueue(thread_, GetSystemSignal(SignalType::kThreadUserCallback), value);
+ #endif
+ #endif
++    state_lock.unlock();
+     if (result != 0) {
+       REXSYS_WARN("QueueUserCallback: signal delivery failed ({})", result);
+     }
+@@ -1054,6 +1128,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       if (out_previous_suspend_count) {
+         *out_previous_suspend_count = suspend_count_;
+       }
++      if (state_ == State::kFinished) {
++        return false;
++      }
+       state_ = State::kSuspended;
+       ++suspend_count_;
+     }
 diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
 index ea4789c0..e62b44dd 100644
 --- a/src/graphics/CMakeLists.txt

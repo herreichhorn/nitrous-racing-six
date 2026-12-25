@@ -227,7 +227,7 @@ public final class LauncherActivity extends Activity {
      * Queries GL_RENDERER and GL_VENDOR via a tiny offscreen EGL pbuffer so GPU
      * detection works even if /dev/kgsl-3d0 is hidden by SELinux or absent.
      */
-    private static String[] queryEglGpuInfo() {
+    static String[] queryEglGpuInfo() {
         String[] result = new String[] { null, null };
         EGL10 egl = null;
         EGLDisplay display = EGL10.EGL_NO_DISPLAY;
