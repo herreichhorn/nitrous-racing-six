@@ -1,0 +1,7 @@
+work/
+.DS_Store
+*.apk
+*.keystore
+*.iso
+*.xex
+dist/

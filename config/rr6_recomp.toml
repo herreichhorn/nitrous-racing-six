@@ -1,0 +1,25 @@
+# Ridge Racer 6 for Android - settings.
+# The game's menu edits this file; other options can be
+# added by hand.
+
+# Languages on the disc: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian.
+user_language = 1
+
+# What the menu calls "Quality": 1080p. For 1280x720, what the Xbox 360 drew:
+# resolution_scale_1_5x = false.
+resolution_scale = 1
+resolution_scale_1_5x = true
+swap_post_effect = "fxaa_extreme"
+anisotropic_override = 5
+async_shader_compilation = true
+
+# The game's speed is tied to 60 Hz; leave on.
+vsync = true
+
+input_backend = "sdl"
+use_fuzzy_alpha_epsilon = true
+
+# The SDK has the fix for black road textures, so the game's own LOD bias stays.
+rr6_zero_lod_bias = false
+
+log_level = "info"

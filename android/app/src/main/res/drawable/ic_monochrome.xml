@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For themed icons: the hexagon with the six cut out. The same drawing as the Mac app's icon (macos/app_icon.mm). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M84.146,54.000 L69.073,80.107 L38.927,80.107 L23.854,54.000 L38.927,27.893 L69.073,27.893 Z M40.546,57.102 C42.872,45.137 49.481,38.490 58.344,38.490 C64.770,38.490 68.598,41.592 67.964,47.131 L59.545,47.131 C59.446,45.359 58.732,44.473 56.960,44.473 C54.079,44.473 51.747,47.353 50.307,51.341 C52.159,49.790 54.547,48.904 57.428,48.904 C64.075,48.904 67.023,53.114 65.946,58.653 C64.611,65.522 58.519,69.510 50.985,69.510 C42.566,69.510 38.996,65.078 40.546,57.102 Z M54.049,54.886 C51.390,54.886 49.273,56.659 48.757,59.318 C48.240,61.976 49.668,63.749 52.105,63.749 C54.764,63.749 56.881,61.976 57.398,59.318 C57.915,56.659 56.487,54.886 54.049,54.886 Z" />
+</vector>

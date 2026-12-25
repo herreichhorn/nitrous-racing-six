@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of the game's menu and of the Mac app (src/overlay_style.h). -->
+<resources>
+    <color name="lime">#BFF52E</color>
+    <color name="ink">#16191D</color>
+    <color name="row">#2C333A</color>
+    <color name="quiet">#9EA8AD</color>
+    <style name="AppDialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:colorAccent">@color/lime</item>
+        <item name="android:colorControlActivated">@color/lime</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">@color/quiet</item>
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+    </style>
+</resources>

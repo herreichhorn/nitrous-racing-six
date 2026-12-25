@@ -1,0 +1,1244 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7b9e8ea..793bb29 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -221,6 +221,7 @@ if(REXGLUE_VERSION_OVERRIDE)
+     set(REXGLUE_FULL_VERSION "${REXGLUE_VERSION_OVERRIDE}")
+ else()
+     rex_resolve_version(REXGLUE_FULL_VERSION
++        SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}
+         FLOOR_MAJOR ${PROJECT_VERSION_MAJOR}
+         FLOOR_MINOR ${PROJECT_VERSION_MINOR})
+ endif()
+diff --git a/cmake/rexglue_helpers.cmake b/cmake/rexglue_helpers.cmake
+index 5eb3ae3..d85b6b7 100644
+--- a/cmake/rexglue_helpers.cmake
++++ b/cmake/rexglue_helpers.cmake
+@@ -12,7 +12,7 @@ function(_rexglue_stage_macos_vulkan_runtime target_name)
+     if(TARGET Vulkan::Loader AND TARGET MoltenVK::MoltenVK)
+         set(_rexglue_vulkan_loader Vulkan::Loader)
+         set(_rexglue_moltenvk MoltenVK::MoltenVK)
+-        set(_rexglue_moltenvk_icd "${REXGLUE_ROOT}/cmake/MoltenVK_icd.json")
++        set(_rexglue_moltenvk_icd "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/MoltenVK_icd.json")
+     elseif(TARGET rex::vulkan-loader AND TARGET rex::moltenvk)
+         set(_rexglue_vulkan_loader rex::vulkan-loader)
+         set(_rexglue_moltenvk rex::moltenvk)
+diff --git a/cmake/rexglue_vulkan_stack.cmake b/cmake/rexglue_vulkan_stack.cmake
+index d63f709..cab6877 100644
+--- a/cmake/rexglue_vulkan_stack.cmake
++++ b/cmake/rexglue_vulkan_stack.cmake
+@@ -6,7 +6,8 @@ set(REXGLUE_VULKAN_SDK_VERSION "1.4.357.0")
+ set(REXGLUE_VULKAN_SDK_PINS
+     "vulkan-headers=e3b1eec08173d6b825cd3ac88c885a63b621504a"
+     "vulkan-loader=5f157b62e333c63260d05d81bf66faa216ab0fb8"
+-    "moltenvk=db445ff2042d9ce348c439ad8451112f354b8d2a"
++    # SDK baseline plus the upstream fix for 1x1 drawables on swapchain recreation.
++    "moltenvk=4d74f17e0bc44de5db4b6778313c90258dcce634"
+     "spirv-headers=29981f65241605e08b0ede4cfeb999fe3b723c6a"
+     "spirv-tools=9a49b0883b9b635689a85b5647dbfcb223268151"
+ )
+diff --git a/include/rex/audio/silent_audio_driver.h b/include/rex/audio/silent_audio_driver.h
+new file mode 100644
+index 0000000..fea36cc
+--- /dev/null
++++ b/include/rex/audio/silent_audio_driver.h
+@@ -0,0 +1,47 @@
++/**
++ * @file        rex/audio/silent_audio_driver.h
++ * @brief       Audio driver that plays nothing, at the pace of a real device.
++ *
++ * @copyright   Copyright (c) 2026 the ReXGlue SDK contributors (Ridge Racer 6
++ *              recompilation fork)
++ *
++ * @license     BSD 3-Clause License
++ *              See LICENSE file in the project root for full license text.
++ */
++#pragma once
++
++#include <condition_variable>
++#include <cstdint>
++#include <mutex>
++#include <thread>
++
++#include <rex/audio/audio_driver.h>
++#include <rex/thread.h>
++
++namespace rex::audio {
++
++// Used when no audio device can be opened (none present, or the system's sound
++// service is not running). A game registers its audio client expecting that to
++// succeed, as it always does on the console; failing it leaves games with a
++// null audio object and they crash. This driver accepts every frame and hands
++// the client's semaphore back one frame (256 samples at 48 kHz) at a time, as
++// a device playing the sound would, so the game runs normally without sound.
++class SilentAudioDriver : public AudioDriver {
++ public:
++  SilentAudioDriver(memory::Memory* memory, rex::thread::Semaphore* semaphore);
++  ~SilentAudioDriver() override;
++
++  void SubmitFrame(uint32_t samples_ptr) override;
++
++ private:
++  void Run();
++
++  rex::thread::Semaphore* semaphore_;
++  std::mutex mutex_;
++  std::condition_variable wake_;
++  uint64_t submitted_ = 0;  // frames given to the driver
++  bool stop_ = false;
++  std::thread thread_;
++};
++
++}  // namespace rex::audio
+diff --git a/include/rex/thread.h b/include/rex/thread.h
+index 30b207d..611d298 100644
+--- a/include/rex/thread.h
++++ b/include/rex/thread.h
+@@ -118,6 +118,13 @@ void Sleep(std::chrono::duration<Rep, Period> duration) {
+   Sleep(std::chrono::duration_cast<std::chrono::microseconds>(duration));
+ }
+ 
++// Sleeps until the given steady-clock time and wakes close to it: an absolute
++// clock sleep on POSIX (within tens of microseconds); on Windows a
++// high-resolution waitable timer, with the last quarter of a millisecond spent
++// busy-waiting. For pacing that has to be even (the guest's vertical blank),
++// not for general waits.
++void PreciseSleepUntil(std::chrono::steady_clock::time_point deadline);
++
+ enum class SleepResult {
+   kSuccess,
+   kAlerted,
+diff --git a/include/rex/ui/d3d12/d3d12_presenter.h b/include/rex/ui/d3d12/d3d12_presenter.h
+index 83d09f7..63ad133 100644
+--- a/include/rex/ui/d3d12/d3d12_presenter.h
++++ b/include/rex/ui/d3d12/d3d12_presenter.h
+@@ -13,6 +13,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <mutex>
+ #include <utility>
+ 
+ #include <rex/math.h>
+@@ -86,6 +87,7 @@ class D3D12Presenter final : public Presenter {
+   Surface::TypeFlags GetSupportedSurfaceTypes() const override;
+ 
+   bool CaptureGuestOutput(RawImage& image_out) override;
++  bool WaitForDisplayVerticalBlank() override;
+ 
+   void AwaitUISubmissionCompletionFromUIThread(UINT64 submission_index) {
+     ui_submission_tracker_.AwaitSubmissionCompletion(submission_index);
+@@ -280,6 +282,13 @@ class D3D12Presenter final : public Presenter {
+   // variable refresh rate support.
+   bool dxgi_supports_tearing_ = false;
+ 
++  // The output (monitor) showing the swap chain, for WaitForDisplayVerticalBlank
++  // from other threads. Refreshed on the painting thread from time to time, as
++  // the window may be moved to another monitor.
++  std::mutex vblank_output_mutex_;
++  Microsoft::WRL::ComPtr<IDXGIOutput> vblank_output_;
++  uint32_t presents_since_output_refresh_ = 0;
++
+   // Static objects for guest output presentation, used only when painting the
+   // main target (can be destroyed only after awaiting main target usage
+   // completion).
+diff --git a/include/rex/ui/flags.h b/include/rex/ui/flags.h
+index fa2ef60..a86580a 100644
+--- a/include/rex/ui/flags.h
++++ b/include/rex/ui/flags.h
+@@ -16,6 +16,7 @@
+ // Presenter
+ REXCVAR_DECLARE(bool, present_render_pass_clear);
+ REXCVAR_DECLARE(bool, present_letterbox);
++REXCVAR_DECLARE(bool, vsync_to_display);
+ REXCVAR_DECLARE(int32_t, present_safe_area_x);
+ REXCVAR_DECLARE(int32_t, present_safe_area_y);
+ REXCVAR_DECLARE(std::string, present_effect);
+@@ -28,6 +29,7 @@ REXCVAR_DECLARE(bool, present_allow_overscan_cutoff);
+ REXCVAR_DECLARE(bool, host_present_from_non_ui_thread);
+ REXCVAR_DECLARE(int32_t, window_width);
+ REXCVAR_DECLARE(int32_t, window_height);
++REXCVAR_DECLARE(bool, window_high_pixel_density);
+ REXCVAR_DECLARE(bool, fullscreen);
+ REXCVAR_DECLARE(int32_t, monitor);
+ REXCVAR_DECLARE(std::string, video_driver);
+diff --git a/include/rex/ui/presenter.h b/include/rex/ui/presenter.h
+index c195b38..34ad5af 100644
+--- a/include/rex/ui/presenter.h
++++ b/include/rex/ui/presenter.h
+@@ -13,6 +13,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
++#include <chrono>
+ #include <climits>
+ #include <chrono>
+ #include <cmath>
+@@ -383,6 +384,11 @@ class Presenter {
+   // multiple at the same time, and it should acquire the latest guest output
+   // image via ConsumeGuestOutput.
+   virtual bool CaptureGuestOutput(RawImage& image_out) = 0;
++  // Blocks until the next vertical blank of the display that shows the
++  // surface, so the guest's vertical blank can be paced by the real one
++  // (vsync_to_display). Callable from any thread. Returns false at once when
++  // the backend or the current surface cannot do that.
++  virtual bool WaitForDisplayVerticalBlank() { return false; }
+   const GuestOutputPaintConfig& GetGuestOutputPaintConfigFromUIThread() const {
+     return guest_output_paint_config_;
+   }
+@@ -1153,12 +1159,34 @@ class Presenter {
+   // happens as part of painting.
+   std::mutex guest_output_mailbox_consumer_mutex_;
+ 
++  // Frame pacing as shown on the screen ([present] in the log every 30 s).
++  // guest_output_sequence_ is the producer's count of refreshes; the consumer
++  // notes the sequence of the image it took, and each successful present of an
++  // image with a new sequence is a new guest frame reaching the screen.
++  uint64_t guest_output_sequence_ = 0;
++  std::atomic<uint64_t> consumed_guest_output_sequence_{0};
++  struct PresentStats {
++    std::chrono::steady_clock::time_point window_start{};
++    std::chrono::steady_clock::time_point last_new_frame{};
++    uint64_t last_sequence = 0;
++    uint64_t presents = 0;
++    uint64_t new_frames = 0;
++    // Spacing between new frames, in 0.25 ms steps up to 100 ms (the last
++    // bucket holds everything longer).
++    static constexpr size_t kBuckets = 401;
++    std::array<uint32_t, kBuckets> spacing{};
++    double spacing_sum_ms = 0.0;
++    double spacing_worst_ms = 0.0;
++  };
++  std::mutex present_stats_mutex_;
++  PresentStats present_stats_;
++  void RecordPresent();
++
+   std::array<GuestOutputProperties, kGuestOutputMailboxSize> guest_output_properties_;
+   // Accessible only by refreshing, whether the last refresh contained an image
+   // rather than being blank.
+   bool guest_output_active_last_refresh_ = false;
+   // GuestOutputProperties::sequence of the last refresh. Only the refreshing thread.
+-  uint64_t guest_output_sequence_ = 0;
+ 
+   // Ordered by the Z order, and then by the time of addition.
+   // Note: All the iteration logic involving this Z ordering must be the same as
+diff --git a/src/audio/CMakeLists.txt b/src/audio/CMakeLists.txt
+index 1260153..cd50b1b 100644
+--- a/src/audio/CMakeLists.txt
++++ b/src/audio/CMakeLists.txt
+@@ -6,6 +6,7 @@ add_library(rexaudio OBJECT
+     audio_driver.cpp
+     audio_system.cpp
+     downmix.cpp
++    silent_audio_driver.cpp
+     xma_context.cpp
+     xma_decoder.cpp
+     xma_register_file.cpp
+diff --git a/src/audio/sdl/sdl_audio_system.cpp b/src/audio/sdl/sdl_audio_system.cpp
+index 68da0cf..256791a 100644
+--- a/src/audio/sdl/sdl_audio_system.cpp
++++ b/src/audio/sdl/sdl_audio_system.cpp
+@@ -12,6 +12,8 @@
+ #include <rex/audio/flags.h>
+ #include <rex/audio/sdl/sdl_audio_driver.h>
+ #include <rex/audio/sdl/sdl_audio_system.h>
++#include <rex/audio/silent_audio_driver.h>
++#include <rex/logging.h>
+ 
+ namespace rex::audio::sdl {
+ 
+@@ -36,7 +38,12 @@ X_STATUS SDLAudioSystem::CreateDriver([[maybe_unused]] size_t index,
+   if (!driver->Initialize()) {
+     driver->Shutdown();
+     delete driver;
+-    return X_STATUS_UNSUCCESSFUL;
++    // No device could be opened. On the console registering an audio client
++    // always works, and games are not written to cope with it failing (Ridge
++    // Racer 6 crashes on a null object within seconds). Run without sound.
++    REXAPU_WARN("No audio device could be opened; running without sound");
++    *out_driver = new SilentAudioDriver(memory_, semaphore);
++    return X_STATUS_SUCCESS;
+   }
+ 
+   *out_driver = driver;
+@@ -45,6 +52,10 @@ X_STATUS SDLAudioSystem::CreateDriver([[maybe_unused]] size_t index,
+ 
+ void SDLAudioSystem::DestroyDriver(AudioDriver* driver) {
+   assert_not_null(driver);
++  if (auto silent = dynamic_cast<SilentAudioDriver*>(driver)) {
++    delete silent;
++    return;
++  }
+   auto sdldriver = dynamic_cast<SDLAudioDriver*>(driver);
+   assert_not_null(sdldriver);
+   sdldriver->Shutdown();
+diff --git a/src/audio/silent_audio_driver.cpp b/src/audio/silent_audio_driver.cpp
+new file mode 100644
+index 0000000..8edff4b
+--- /dev/null
++++ b/src/audio/silent_audio_driver.cpp
+@@ -0,0 +1,95 @@
++/**
++ * @file        audio/silent_audio_driver.cpp
++ * @brief       Audio driver that plays nothing, at the pace of a real device.
++ *
++ * @copyright   Copyright (c) 2026 the ReXGlue SDK contributors (Ridge Racer 6
++ *              recompilation fork)
++ *
++ * @license     BSD 3-Clause License
++ *              See LICENSE file in the project root for full license text.
++ */
++
++#include <rex/audio/silent_audio_driver.h>
++
++#include <algorithm>
++#include <chrono>
++
++namespace rex::audio {
++
++namespace {
++
++// One frame is 256 samples per channel at 48 kHz, as in the SDL driver.
++constexpr std::chrono::nanoseconds kFrameDuration{256LL * 1'000'000'000LL / 48'000};
++
++}  // namespace
++
++SilentAudioDriver::SilentAudioDriver(memory::Memory* memory, rex::thread::Semaphore* semaphore)
++    : AudioDriver(memory), semaphore_(semaphore) {
++  thread_ = std::thread([this] { Run(); });
++}
++
++SilentAudioDriver::~SilentAudioDriver() {
++  {
++    std::lock_guard<std::mutex> lock(mutex_);
++    stop_ = true;
++  }
++  wake_.notify_all();
++  if (thread_.joinable()) {
++    thread_.join();
++  }
++}
++
++void SilentAudioDriver::SubmitFrame(uint32_t samples_ptr) {
++  (void)samples_ptr;
++  {
++    std::lock_guard<std::mutex> lock(mutex_);
++    ++submitted_;
++  }
++  wake_.notify_all();
++}
++
++// Plays the submitted frames back to back in real time: each one is "done"
++// kFrameDuration after the previous one, or after it arrived if the device ran
++// dry. The time is kept from a fixed start, so coarse sleeps (15.6 ms timer
++// ticks on Windows) do not slow the pace down; several frames are then
++// released at once.
++void SilentAudioDriver::Run() {
++  rex::thread::set_current_thread_name("Silent Audio");
++  using Clock = std::chrono::steady_clock;
++  uint64_t played = 0;
++  Clock::time_point next_done{};
++  std::unique_lock<std::mutex> lock(mutex_);
++  for (;;) {
++    wake_.wait(lock, [this, played] { return stop_ || submitted_ > played; });
++    if (stop_) {
++      return;
++    }
++    const Clock::time_point now = Clock::now();
++    if (next_done < now - kFrameDuration) {
++      next_done = now + kFrameDuration;  // ran dry: start again from now
++    }
++    if (wake_.wait_until(lock, next_done, [this] { return stop_; })) {
++      return;
++    }
++    // Frames whose time has come, at most those submitted. Worked out with an
++    // explicit 64-bit division: written as a loop, the optimizer turns it into
++    // a 128-bit one (__udivti3), which the Windows build does not link.
++    uint32_t done = 0;
++    const Clock::duration behind = Clock::now() - next_done;
++    if (behind >= Clock::duration::zero()) {
++      const int64_t due = behind.count() / kFrameDuration.count() + 1;
++      const uint64_t waiting = submitted_ - played;
++      const uint64_t count = std::min<uint64_t>(waiting, static_cast<uint64_t>(due));
++      played += count;
++      done = static_cast<uint32_t>(count);
++      next_done += kFrameDuration * static_cast<int64_t>(count);
++    }
++    if (done) {
++      lock.unlock();
++      semaphore_->Release(static_cast<int>(done), nullptr);
++      lock.lock();
++    }
++  }
++}
++
++}  // namespace rex::audio
+diff --git a/src/codegen/builders/builder_context.h b/src/codegen/builders/builder_context.h
+index 47ad2ef..bea8724 100644
+--- a/src/codegen/builders/builder_context.h
++++ b/src/codegen/builders/builder_context.h
+@@ -25,6 +25,17 @@ namespace rex::codegen {
+ 
+ class FunctionNode;
+ 
++// Lines emitted around a call to an SEH funclet (a function that shares its
++// owner's registers). FunctionGraph replaces them, once the function's locals
++// are all known, with copies of every localized register into ctx and back.
++inline constexpr std::string_view kFuncletHandOverMarker = "//@rex funclet hand-over";
++inline constexpr std::string_view kFuncletTakeBackMarker = "//@rex funclet take-back";
++
++struct RecompilerLocalVariables;
++
++// Replaces the funclet markers in a function body (see above).
++std::string ExpandFuncletMarkers(const std::string& body, const RecompilerLocalVariables& locals);
++
+ struct RecompilerLocalVariables {
+   bool ctr{};
+   bool xer{};
+@@ -112,7 +123,9 @@ struct BuilderContext {
+    * @brief Whether non-volatiles may be localized in the current function.
+    * False when the function shares registers with an intra-function bl partner.
+    */
++  bool mayLocalize() const;
+   bool localizeNonVolatiles() const;
++  bool localizeNonArguments() const;
+ 
+   /**
+    * @brief Get expression for general-purpose register access.
+diff --git a/src/codegen/builders/context.cpp b/src/codegen/builders/context.cpp
+index 6590c06..a2bf1cf 100644
+--- a/src/codegen/builders/context.cpp
++++ b/src/codegen/builders/context.cpp
+@@ -26,6 +26,69 @@ namespace rex::codegen {
+ /// if the next instruction after a load/store is eieio, the access is MMIO.
+ static constexpr uint32_t kEieioEncoding = 0xAC06007C;
+ 
++//=============================================================================
++// SEH funclet register hand-over
++//=============================================================================
++
++namespace {
++
++// Copies between every localized register and ctx, one statement per line,
++// each line starting with `indent`.
++std::string FuncletCopies(const RecompilerLocalVariables& locals, std::string_view indent,
++                          bool to_ctx) {
++  std::string out;
++  auto copy = [&](const std::string& local) {
++    out += indent;
++    out += to_ctx ? fmt::format("ctx.{0} = {0};\n", local) : fmt::format("{0} = ctx.{0};\n", local);
++  };
++  for (size_t i = 0; i < 32; ++i)
++    if (locals.r[i])
++      copy(fmt::format("r{}", i));
++  for (size_t i = 0; i < 32; ++i)
++    if (locals.f[i])
++      copy(fmt::format("f{}", i));
++  for (size_t i = 0; i < 128; ++i)
++    if (locals.v[i])
++      copy(fmt::format("v{}", i));
++  for (size_t i = 0; i < 8; ++i)
++    if (locals.cr[i])
++      copy(fmt::format("cr{}", i));
++  if (locals.ctr)
++    copy("ctr");
++  if (locals.xer)
++    copy("xer");
++  if (locals.reserved)
++    copy("reserved");
++  return out;
++}
++
++}  // namespace
++
++std::string ExpandFuncletMarkers(const std::string& body, const RecompilerLocalVariables& locals) {
++  if (body.find("//@rex funclet ") == std::string::npos) {
++    return body;
++  }
++  std::string out;
++  out.reserve(body.size());
++  size_t start = 0;
++  while (start < body.size()) {
++    size_t end = body.find('\n', start);
++    const size_t next = end == std::string::npos ? body.size() : end + 1;
++    if (end == std::string::npos)
++      end = body.size();
++    const std::string_view line(body.data() + start, end - start);
++    const size_t text = line.find_first_not_of('\t');
++    const std::string_view content = text == std::string_view::npos ? line : line.substr(text);
++    if (content == kFuncletHandOverMarker || content == kFuncletTakeBackMarker) {
++      out += FuncletCopies(locals, line.substr(0, text), content == kFuncletHandOverMarker);
++    } else {
++      out.append(body, start, next - start);
++    }
++    start = next;
++  }
++  return out;
++}
++
+ //=============================================================================
+ // Convenience Accessors
+ //=============================================================================
+@@ -42,16 +105,26 @@ const FunctionGraph& BuilderContext::graph() const {
+ // Register Accessors
+ //=============================================================================
+ 
+-// Localizing a non-volatile assumes the function owns it across its whole body.
+-// An SEH funclet does not: it inherits its owner's live registers through ctx.
++// Localizing a register assumes the function owns it across its whole body.
++// An SEH funclet does not: it runs on its owner's frame and inherits every
++// register the owner left live through ctx (a __finally block typically reads
++// r12, the establisher frame, before writing anything). A local would start at
++// zero, so a funclet keeps all of its registers in ctx; the owner hands its own
++// locals over around the call (emit_function_call, FunctionGraph).
++bool BuilderContext::mayLocalize() const {
++  return !fn.sharesRegisters();
++}
++
+ bool BuilderContext::localizeNonVolatiles() const {
+-  return config().nonVolatileRegistersAsLocalVariables && !fn.sharesRegisters();
++  return config().nonVolatileRegistersAsLocalVariables && mayLocalize();
++}
++
++bool BuilderContext::localizeNonArguments() const {
++  return config().nonArgumentRegistersAsLocalVariables && mayLocalize();
+ }
+ 
+ std::string BuilderContext::r(size_t index) {
+-  const auto& cfg = config();
+-  if ((cfg.nonArgumentRegistersAsLocalVariables &&
+-       (index == 0 || index == 2 || index == 11 || index == 12)) ||
++  if ((localizeNonArguments() && (index == 0 || index == 2 || index == 11 || index == 12)) ||
+       (localizeNonVolatiles() && index >= 14)) {
+     locals.r[index] = true;
+     return fmt::format("r{}", index);
+@@ -60,9 +133,7 @@ std::string BuilderContext::r(size_t index) {
+ }
+ 
+ std::string BuilderContext::f(size_t index) {
+-  const auto& cfg = config();
+-  if ((cfg.nonArgumentRegistersAsLocalVariables && index == 0) ||
+-      (localizeNonVolatiles() && index >= 14)) {
++  if ((localizeNonArguments() && index == 0) || (localizeNonVolatiles() && index >= 14)) {
+     locals.f[index] = true;
+     return fmt::format("f{}", index);
+   }
+@@ -70,8 +141,7 @@ std::string BuilderContext::f(size_t index) {
+ }
+ 
+ std::string BuilderContext::v(size_t index) {
+-  const auto& cfg = config();
+-  if ((cfg.nonArgumentRegistersAsLocalVariables && (index >= 32 && index <= 63)) ||
++  if ((localizeNonArguments() && (index >= 32 && index <= 63)) ||
+       (localizeNonVolatiles() && ((index >= 14 && index <= 31) || (index >= 64 && index <= 127)))) {
+     locals.v[index] = true;
+     return fmt::format("v{}", index);
+@@ -80,7 +150,7 @@ std::string BuilderContext::v(size_t index) {
+ }
+ 
+ std::string BuilderContext::cr(size_t index) {
+-  if (config().crRegistersAsLocalVariables && !fn.sharesRegisters()) {
++  if (config().crRegistersAsLocalVariables && mayLocalize()) {
+     locals.cr[index] = true;
+     return fmt::format("cr{}", index);
+   }
+@@ -88,7 +158,7 @@ std::string BuilderContext::cr(size_t index) {
+ }
+ 
+ const char* BuilderContext::ctr() {
+-  if (config().ctrAsLocalVariable && !fn.sharesRegisters()) {
++  if (config().ctrAsLocalVariable && mayLocalize()) {
+     locals.ctr = true;
+     return "ctr";
+   }
+@@ -96,7 +166,7 @@ const char* BuilderContext::ctr() {
+ }
+ 
+ const char* BuilderContext::xer() {
+-  if (config().xerAsLocalVariable && !fn.sharesRegisters()) {
++  if (config().xerAsLocalVariable && mayLocalize()) {
+     locals.xer = true;
+     return "xer";
+   }
+@@ -104,7 +174,7 @@ const char* BuilderContext::xer() {
+ }
+ 
+ const char* BuilderContext::reserved() {
+-  if (config().reservedRegisterAsLocalVariable) {
++  if (config().reservedRegisterAsLocalVariable && mayLocalize()) {
+     locals.reserved = true;
+     return "reserved";
+   }
+@@ -208,19 +278,17 @@ void BuilderContext::emit_function_call(uint32_t address) {
+         return;
+       }
+ 
+-      // An SEH funclet runs on its owner's frame and reads whatever non-volatiles
+-      // the owner left live, so hand it the localized copies through ctx and take
+-      // them back afterwards. Only registers already localized here can be live at
+-      // this point, so that set is the whole live-in the funclet can see.
+-      if (targetFn->sharesRegisters() && localizesAnything()) {
++      // An SEH funclet runs on its owner's frame and reads whatever registers
++      // the owner left live, so hand it every localized register through ctx and
++      // take them back afterwards, as on the hardware. Which registers are
++      // locals is only known once the whole function has been emitted (a loop
++      // can write one after this point), so markers are emitted here and
++      // FunctionGraph expands them.
++      if (targetFn->sharesRegisters()) {
++        println("\t{}", kFuncletHandOverMarker);
+         emitCtx.reference(name);
+-        // A bl comes back here and the caller goes on with its registers; a b (tail
+-        // call) is followed by a return, so there is nothing to take back.
+-        bool isTail = false;
+-        for (const auto& edge : fn.tailCalls())
+-          if (edge.site == base)
+-            isTail = true;
+-        emit_call_sharing_registers(fmt::format("{}(ctx, base);", name), !isTail, "\t");
++        println("\t{}(ctx, base);", name);
++        println("\t{}", kFuncletTakeBackMarker);
+         return;
+       }
+ 
+diff --git a/src/codegen/function_graph.cpp b/src/codegen/function_graph.cpp
+index fc918bb..f7981a0 100644
+--- a/src/codegen/function_graph.cpp
++++ b/src/codegen/function_graph.cpp
+@@ -609,6 +609,8 @@ std::string FunctionNode::emitCpp(const EmitContext& ctx) const {
+     emit_println(body, "\t\t}} SEH_CATCH_ALL {{");
+     emit_println(body, "\t\t\tREXLOG_WARN(\"SEH exception caught in sub_{:08X}\");", base());
+ 
++    // The handlers below run on this function's registers: hand them over.
++    emit_println(body, "\t\t\t{}", kFuncletHandOverMarker);
+     if (sehInfo->frameSize > 0) {
+       emit_println(body, "\t\t\tctx.r12.s64 = ctx.r31.s64 + {};  // Establisher frame pointer",
+                    sehInfo->frameSize);
+@@ -637,6 +639,9 @@ std::string FunctionNode::emitCpp(const EmitContext& ctx) const {
+     emit_println(body, "}}\n");
+   }
+ 
++  // Calls to SEH funclets: copy the localized registers into ctx and back.
++  body = ExpandFuncletMarkers(body, localVariables);
++
+   // --- Emit local variable declarations, then body ---
+   if (localVariables.ctr)
+     emit_println(out, "\tPPCRegister ctr{{}};");
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index 7b1a969..413ff81 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -210,6 +210,29 @@ void SyncMemory() {
+   __sync_synchronize();
+ }
+ 
++void PreciseSleepUntil(std::chrono::steady_clock::time_point deadline) {
++  // An absolute sleep on the monotonic clock (steady_clock's) wakes within a
++  // few tens of microseconds. No yielding at the end: on a busy machine a
++  // thread that yields loses its turn to another for a whole time slice, while
++  // one woken by its timer runs at once.
++#if defined(__APPLE__)
++  // No clock_nanosleep, and steady_clock is not CLOCK_MONOTONIC: sleep for the
++  // time that is left.
++  const auto remaining = deadline - std::chrono::steady_clock::now();
++  if (remaining > std::chrono::steady_clock::duration::zero()) {
++    Sleep(std::chrono::duration_cast<std::chrono::microseconds>(remaining));
++  }
++#else
++  const auto since_epoch = deadline.time_since_epoch();
++  const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(since_epoch);
++  timespec until;
++  until.tv_sec = static_cast<time_t>(seconds.count());
++  until.tv_nsec = static_cast<long>(
++      std::chrono::duration_cast<std::chrono::nanoseconds>(since_epoch - seconds).count());
++  while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, nullptr) == EINTR) {}
++#endif
++}
++
+ void Sleep(std::chrono::microseconds duration) {
+   timespec rqtp = DurationToTimeSpec(duration);
+   timespec rmtp = {};
+diff --git a/src/core/threading_win.cpp b/src/core/threading_win.cpp
+index 896dfec..06e7df0 100644
+--- a/src/core/threading_win.cpp
++++ b/src/core/threading_win.cpp
+@@ -101,6 +101,58 @@ void Sleep(std::chrono::microseconds duration) {
+   }
+ }
+ 
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif
++
++void PreciseSleepUntil(std::chrono::steady_clock::time_point deadline) {
++  using namespace std::chrono_literals;
++  using Clock = std::chrono::steady_clock;
++  // One timer per thread. The high-resolution kind (Windows 10 1803 and later)
++  // fires within about half a millisecond; the ordinary one only to the
++  // system timer's period (1 ms if the program asked for it, else 15.6 ms),
++  // so more of the end of the wait is spent yielding.
++  struct Timer {
++    HANDLE handle = nullptr;
++    bool high_resolution = false;
++    Timer() {
++      handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                                      TIMER_ALL_ACCESS);
++      high_resolution = handle != nullptr;
++      if (!handle) {
++        handle = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
++      }
++    }
++    ~Timer() {
++      if (handle) {
++        CloseHandle(handle);
++      }
++    }
++  };
++  thread_local Timer timer;
++  // The timer wakes the thread a little early, and the rest is a busy wait on
++  // the clock that keeps the processor (yielding would hand it to another
++  // thread for a whole time slice on a busy machine).
++  const Clock::duration margin =
++      timer.high_resolution ? Clock::duration(250us) : Clock::duration(1500us);
++  const Clock::duration remaining = deadline - Clock::now();
++  if (timer.handle && remaining > margin) {
++    LARGE_INTEGER due;
++    // Negative: relative, in 100 ns units.
++    due.QuadPart =
++        -std::chrono::duration_cast<std::chrono::nanoseconds>(remaining - margin).count() / 100;
++    if (SetWaitableTimerEx(timer.handle, &due, 0, nullptr, nullptr, nullptr, 0)) {
++      WaitForSingleObject(timer.handle, INFINITE);
++    }
++  } else if (!timer.handle && remaining > margin) {
++    ::Sleep(static_cast<DWORD>(
++        std::chrono::duration_cast<std::chrono::milliseconds>(remaining - margin).count()));
++  }
++  while (Clock::now() < deadline) {
++    YieldProcessor();
++  }
++}
++
+ SleepResult AlertableSleep(std::chrono::microseconds duration) {
+   if (SleepEx(static_cast<DWORD>(duration.count() / 1000), TRUE) == WAIT_IO_COMPLETION) {
+     return SleepResult::kAlerted;
+diff --git a/src/graphics/graphics_system.cpp b/src/graphics/graphics_system.cpp
+index 89a1099..91792b2 100644
+--- a/src/graphics/graphics_system.cpp
++++ b/src/graphics/graphics_system.cpp
+@@ -13,12 +13,16 @@
+ 
+ #include <algorithm>
+ #include <cctype>
++#include <chrono>
++#include <cmath>
+ #include <cstdint>
+ #include <functional>
+ #include <memory>
+ #include <mutex>
+ #include <utility>
+ 
++#include <fmt/format.h>
++
+ #include <rex/cvar.h>
+ #include <rex/graphics/command_processor.h>
+ #include <rex/graphics/flags.h>
+@@ -27,7 +31,9 @@
+ #include <rex/stream.h>
+ #include <rex/system/kernel_state.h>
+ #include <rex/system/xthread.h>
++#include <rex/ui/flags.h>
+ #include <rex/ui/graphics_provider.h>
++#include <rex/ui/presenter.h>
+ #include <rex/ui/window.h>
+ #include <rex/ui/windowed_app_context.h>
+ 
+@@ -39,6 +45,10 @@ REXCVAR_DEFINE_BOOL(store_shaders, true, "GPU",
+                     "Store shaders persistently and load them when loading games to avoid "
+                     "runtime spikes and freezes when playing the game not for the first time.");
+ 
++REXCVAR_DEFINE_BOOL(vblank_precise_timer, true, "GPU",
++                    "Time the guest's vertical blank by sleeping until each one is due "
++                    "(high-resolution timer) instead of checking the clock every millisecond.");
++
+ namespace {
+ 
+ rex::graphics::CommandProcessor::SwapPostEffect ParseSwapPostEffect(
+@@ -155,9 +165,26 @@ X_STATUS GraphicsSystem::SetupGuestGpu(runtime::FunctionDispatcher* function_dis
+                                  reinterpret_cast<runtime::MMIOWriteCallback>(WriteRegisterThunk));
+ 
+   // Guest vblank timer based on the configured guest video mode.
++  //
++  // With vsync_to_display, the guest's vertical blank follows the display's
++  // instead when the presenter can wait for it (Direct3D 12) and the display
++  // refreshes at a whole multiple of the guest's rate (60 or 120 Hz for a
++  // 60 Hz title): the presenter then waits for the display's vertical blank
++  // too, and each guest frame lands on its own display refresh, without the
++  // drift between two clocks that otherwise repeats or drops a frame now and
++  // then. Any other display (or none) keeps the timer, checked again every
++  // few seconds since the window may move to another monitor.
+   vsync_worker_running_ = true;
+   vsync_worker_thread_ = system::object_ref<system::XHostThread>(
+       new system::XHostThread(kernel_state_, 128 * 1024, 0, [this]() {
++#if REX_PLATFORM_WIN32
++        // This thread does almost nothing but has to wake on time: on a PC
++        // whose cores are all busy with the game, a normal-priority thread
++        // waits for a time slice and the vertical blank arrives late.
++        if (auto* thread = rex::thread::Thread::GetCurrentThread()) {
++          thread->set_priority(rex::thread::ThreadPriority::kHighest);
++        }
++#endif
+         system::X_VIDEO_MODE video_mode;
+         kernel::xboxkrnl::VdQueryVideoMode(&video_mode);
+         double refresh_rate_hz = std::max(1.0, double(float(video_mode.refresh_rate)));
+@@ -167,35 +194,167 @@ X_STATUS GraphicsSystem::SetupGuestGpu(runtime::FunctionDispatcher* function_dis
+             std::max(uint64_t(1), uint64_t(double(guest_tick_frequency) / refresh_rate_hz));
+         uint64_t no_vsync_interval_ticks = std::max(uint64_t(1), guest_tick_frequency / 1000);
+         uint64_t last_frame_time = chrono::Clock::QueryGuestTickCount();
++
++        // Pacing by the display.
++        constexpr uint32_t kDisplaySamples = 32;    // display refreshes measured first
++        constexpr double kDisplayTolerance = 0.02;  // how close to a whole multiple
++        const uint64_t display_retry_ticks = guest_tick_frequency * 5;
++        uint64_t display_next_try = last_frame_time;  // when to try the display (again)
++        uint64_t display_last = 0;                    // time of the last display vblank
++        double display_interval = 0.0;                // average display refresh interval
++        uint32_t display_samples = 0;
++        uint32_t display_per_guest = 0;  // display vblanks per guest vblank, 0 = timer
++        uint32_t display_count = 0;
++        bool display_reported = false;
++
++        // Timer pacing: each guest vertical blank is due exactly one interval
++        // after the previous one. The thread sleeps until that moment
++        // (PreciseSleepUntil) rather than waking every millisecond to look,
++        // which on Windows without a 1 ms system timer meant every 15.6 ms and
++        // an uneven 60 Hz. How late the ticks fire is logged every 30 s.
++        const double host_ns_per_guest_tick = 1e9 / double(guest_tick_frequency);
++        const uint64_t stats_interval_ticks = guest_tick_frequency * 30;
++        uint64_t stats_start = last_frame_time;
++        uint64_t timer_ticks = 0;     // vertical blanks from the timer since stats_start
++        uint64_t timer_late_sum = 0;  // their lateness, guest ticks
++        uint64_t timer_late_worst = 0;
++        uint64_t timer_late_over_1ms = 0;
++        uint64_t display_ticks = 0;  // vertical blanks from the display
++        auto log_vblank_stats = [&](uint64_t now) {
++          if (now - stats_start < stats_interval_ticks) {
++            return;
++          }
++          const double seconds = double(now - stats_start) / double(guest_tick_frequency);
++          if (timer_ticks) {
++            REXGPU_INFO(
++                "[vblank] {:.0f} s: {} from the timer, late by {:.3f} ms on average, worst "
++                "{:.2f} ms, {} over 1 ms{}",
++                seconds, timer_ticks,
++                double(timer_late_sum) / double(timer_ticks) * host_ns_per_guest_tick / 1e6,
++                double(timer_late_worst) * host_ns_per_guest_tick / 1e6, timer_late_over_1ms,
++                display_ticks ? fmt::format("; {} from the display", display_ticks) : "");
++          } else if (display_ticks) {
++            REXGPU_INFO("[vblank] {:.0f} s: {} from the display", seconds, display_ticks);
++          }
++          stats_start = now;
++          timer_ticks = timer_late_sum = timer_late_worst = timer_late_over_1ms = 0;
++          display_ticks = 0;
++        };
++        const uint64_t one_ms_ticks = std::max(uint64_t(1), guest_tick_frequency / 1000);
++
++        auto stop_display_pacing = [&](uint64_t now, const char* why) {
++          if (display_per_guest || !display_reported) {
++            REXGPU_INFO("Guest vertical blank: from a timer ({})", why);
++            display_reported = true;
++          }
++          display_per_guest = 0;
++          display_samples = 0;
++          display_last = 0;
++          display_next_try = now + display_retry_ticks;
++        };
++
+         while (vsync_worker_running_) {
+           uint64_t current_time = chrono::Clock::QueryGuestTickCount();
+-          uint64_t interval_ticks =
+-              REXCVAR_GET(vsync) ? vsync_interval_ticks : no_vsync_interval_ticks;
+-          if (!REXCVAR_GET(vblank_adaptativo)) {
+-            while (current_time - last_frame_time >= interval_ticks) {
++          if (REXCVAR_GET(vblank_adaptativo)) {
++            const uint64_t interval_ticks =
++                REXCVAR_GET(vsync) ? vsync_interval_ticks : no_vsync_interval_ticks;
++            // Adaptive vsync (command_processor.cpp, VBLANK AND FLIP): the grid follows the real time instead of
++            // catching up, the flip wait is woken as soon as the guest interrupt has run, and the thread sleeps until
++            // the exact next vblank or the next swap, whichever comes first. A frame that missed its vblank by a little
++            // flips at once instead of waiting for the next one of the grid (60 -> 30 fps, 20 -> 15), and the vblank
++            // still never comes early, so the 60 fps cap holds.
++            if (current_time - last_frame_time >= interval_ticks) {
+               MarkVblank();
+-              last_frame_time += interval_ticks;
++              last_frame_time = current_time;
++              NotifyVblank();
++            }
++            const uint64_t ticks_left = last_frame_time + interval_ticks - current_time;
++            const int64_t nanoseconds_left =
++                int64_t(double(ticks_left) * 1000000000.0 / double(guest_tick_frequency));
++            if (nanoseconds_left > 100000) {
++              WaitForSwap(nanoseconds_left);
++            } else {
++              rex::thread::MaybeYield();
+             }
+-            rex::thread::Sleep(std::chrono::milliseconds(1));
+             continue;
+           }
+-          // Adaptive vsync (command_processor.cpp, VBLANK AND FLIP): the grid follows the real time instead of
+-          // catching up, the flip wait is woken as soon as the guest interrupt has run, and the thread sleeps until
+-          // the exact next vblank or the next swap, whichever comes first. A frame that missed its vblank by a little
+-          // flips at once instead of waiting for the next one of the grid (60 -> 30 fps, 20 -> 15), and the vblank
+-          // still never comes early, so the 60 fps cap holds.
+-          if (current_time - last_frame_time >= interval_ticks) {
++          const bool vsync_on = REXCVAR_GET(vsync);
++          bool waited_for_display = false;
++          if (vsync_on && REXCVAR_GET(vsync_to_display) && current_time >= display_next_try) {
++            ui::Presenter* presenter = presenter_.get();
++            if (presenter && presenter->WaitForDisplayVerticalBlank()) {
++              waited_for_display = true;
++              current_time = chrono::Clock::QueryGuestTickCount();
++              if (display_last) {
++                const double interval = double(current_time - display_last);
++                display_interval =
++                    display_samples ? display_interval * 0.95 + interval * 0.05 : interval;
++                ++display_samples;
++              }
++              display_last = current_time;
++              if (display_samples >= kDisplaySamples) {
++                const double per_guest = double(vsync_interval_ticks) / display_interval;
++                const long whole = std::lround(per_guest);
++                if (whole >= 1 && whole <= 8 &&
++                    std::abs(per_guest - double(whole)) <= kDisplayTolerance * double(whole)) {
++                  if (display_per_guest != uint32_t(whole)) {
++                    display_per_guest = uint32_t(whole);
++                    display_count = 0;
++                    REXGPU_INFO(
++                        "Guest vertical blank: from the display ({:.2f} Hz, every {} refresh{})",
++                        double(guest_tick_frequency) / display_interval, display_per_guest,
++                        display_per_guest == 1 ? "" : "es");
++                    display_reported = true;
++                  }
++                  // Never faster than twice the guest rate, whatever the display
++                  // reports (a vertical blank wait may return early).
++                  if (++display_count >= display_per_guest &&
++                      current_time - last_frame_time >= vsync_interval_ticks / 2) {
++                    display_count = 0;
++                    MarkVblank();
++                    last_frame_time = current_time;
++                    ++display_ticks;
++                    log_vblank_stats(current_time);
++                  }
++                  continue;
++                }
++                stop_display_pacing(current_time,
++                                    "the display's refresh rate is not a whole "
++                                    "multiple of the game's");
++              }
++            } else {
++              stop_display_pacing(current_time, "the display's vertical blank is not available");
++            }
++          } else if (display_per_guest) {
++            stop_display_pacing(current_time, "vsync_to_display or vsync is off");
++          }
++          uint64_t interval_ticks = vsync_on ? vsync_interval_ticks : no_vsync_interval_ticks;
++          while (current_time - last_frame_time >= interval_ticks) {
+             MarkVblank();
+-            last_frame_time = current_time;
+-            NotifyVblank();
++            const uint64_t late = current_time - (last_frame_time + interval_ticks);
++            if (vsync_on) {
++              ++timer_ticks;
++              timer_late_sum += late;
++              timer_late_worst = std::max(timer_late_worst, late);
++              timer_late_over_1ms += late > one_ms_ticks ? 1 : 0;
++            }
++            last_frame_time += interval_ticks;
++          }
++          log_vblank_stats(current_time);
++          if (waited_for_display) {
++            continue;
+           }
+-          const uint64_t ticks_left = last_frame_time + interval_ticks - current_time;
+-          const int64_t nanoseconds_left =
+-              int64_t(double(ticks_left) * 1000000000.0 / double(guest_tick_frequency));
+-          if (nanoseconds_left > 100000) {
+-            WaitForSwap(nanoseconds_left);
++          if (vsync_on && REXCVAR_GET(vblank_precise_timer)) {
++            // Sleep until the next vertical blank is due (at most 50 ms, so a
++            // change of settings or shutdown is noticed).
++            const uint64_t due = last_frame_time + interval_ticks;
++            const uint64_t wait_ticks =
++                std::min(due - std::min(due, current_time), guest_tick_frequency / 20);
++            rex::thread::PreciseSleepUntil(
++                std::chrono::steady_clock::now() +
++                std::chrono::nanoseconds(int64_t(double(wait_ticks) * host_ns_per_guest_tick)));
+           } else {
+-            rex::thread::MaybeYield();
++            rex::thread::Sleep(std::chrono::milliseconds(1));
+           }
+         }
+         return 0;
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_audio_xma.cpp b/src/kernel/xboxkrnl/xboxkrnl_audio_xma.cpp
+index 6e882de..0a35457 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_audio_xma.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_audio_xma.cpp
+@@ -195,7 +195,11 @@ u32 XMAInitializeContext_entry(mapped_void context_ptr, ppc_ptr_t<XMA_CONTEXT_IN
+   return 0;
+ }
+ 
+-u32 XMASetLoopData_entry(mapped_void context_ptr, ppc_ptr_t<XMA_CONTEXT_DATA> loop_data) {
++// The second argument is an XMA_LOOP_DATA (12 bytes, big-endian), as in
++// XMA_CONTEXT_INIT, not a whole context: reading it as XMA_CONTEXT_DATA took
++// the loop fields from the wrong bytes (and past its end), so streamed sounds
++// that loop through this call stopped after one pass.
++u32 XMASetLoopData_entry(mapped_void context_ptr, ppc_ptr_t<XMA_LOOP_DATA> loop_data) {
+   XMA_CONTEXT_DATA context(context_ptr);
+ 
+   context.loop_start = loop_data->loop_start;
+diff --git a/src/system/CMakeLists.txt b/src/system/CMakeLists.txt
+index 01e8d19..a382759 100644
+--- a/src/system/CMakeLists.txt
++++ b/src/system/CMakeLists.txt
+@@ -76,6 +76,7 @@ rex_target_pch(rexruntime
+ 
+ target_include_directories(rexruntime PUBLIC
+     $<BUILD_INTERFACE:${REXGLUE_ROOT}/include>
++    $<BUILD_INTERFACE:${REXGLUE_ROOT}/thirdparty/imgui>
+     $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>
+     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+ )
+diff --git a/src/ui/d3d12/d3d12_presenter.cpp b/src/ui/d3d12/d3d12_presenter.cpp
+index 306118e..d4687d7 100644
+--- a/src/ui/d3d12/d3d12_presenter.cpp
++++ b/src/ui/d3d12/d3d12_presenter.cpp
+@@ -19,6 +19,7 @@
+ #include <rex/cvar.h>
+ #include <rex/logging.h>
+ #include <rex/math.h>
++#include <rex/ui/flags.h>
+ #include <rex/ui/d3d12/d3d12_presenter.h>
+ #include <rex/ui/d3d12/d3d12_provider.h>
+ #include <rex/ui/d3d12/d3d12_util.h>
+@@ -540,6 +541,15 @@ bool D3D12Presenter::RefreshGuestOutputImpl(
+   return refresher_succeeded;
+ }
+ 
++bool D3D12Presenter::WaitForDisplayVerticalBlank() {
++  Microsoft::WRL::ComPtr<IDXGIOutput> output;
++  {
++    std::lock_guard<std::mutex> lock(vblank_output_mutex_);
++    output = vblank_output_;
++  }
++  return output && SUCCEEDED(output->WaitForVBlank());
++}
++
+ void D3D12Presenter::PaintContext::DestroySwapChain() {
+   if (!swap_chain) {
+     return;
+@@ -1155,9 +1165,27 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+   // fullscreen is ever used in, the allow tearing flag must not be passed in
+   // fullscreen, but DXGI fullscreen is largely unneeded with the flip
+   // presentation model used in Direct3D 12).
++  //
++  // With vsync_to_display, wait for the display's vertical blank instead (no
++  // tearing). The guest's vertical blank is then paced by the display's (see
++  // WaitForDisplayVerticalBlank), so each frame is ready for the next one, and
++  // no queued frame is dropped.
++  const bool wait_for_vblank = REXCVAR_GET(vsync_to_display);
+   HRESULT present_result = paint_context_.swap_chain->Present(
+-      0, DXGI_PRESENT_RESTART |
+-             (paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
++      wait_for_vblank ? 1 : 0,
++      wait_for_vblank
++          ? 0
++          : DXGI_PRESENT_RESTART |
++                (paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
++  if (wait_for_vblank && (!vblank_output_ || ++presents_since_output_refresh_ >= 120)) {
++    presents_since_output_refresh_ = 0;
++    Microsoft::WRL::ComPtr<IDXGIOutput> output;
++    if (FAILED(paint_context_.swap_chain->GetContainingOutput(&output))) {
++      output.Reset();
++    }
++    std::lock_guard<std::mutex> lock(vblank_output_mutex_);
++    vblank_output_ = std::move(output);
++  }
+   // Even if presentation has failed, work might have been enqueued anyway
+   // internally before the failure according to Jesse Natalie from the DirectX
+   // Discord server.
+diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
+index 9e254ae..2a4a8fa 100644
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -183,6 +183,17 @@ REXCVAR_DEFINE_DOUBLE(present_frame_gen_margen_ms, 2.0, "UI/Presenter",
+ REXCVAR_DEFINE_BOOL(present_letterbox, true, "UI/Presenter",
+                     "Enable letterboxing for non-native aspect ratios");
+ 
++REXCVAR_DEFINE_BOOL(log_present_pacing, true, "UI/Presenter",
++                    "Every 30 seconds, log how evenly new guest frames reached the screen "
++                    "([present]) and how many presents there were.");
++
++REXCVAR_DEFINE_BOOL(vsync_to_display, false, "UI/Presenter",
++                    "Show each frame at the display's vertical blank (no tearing), and pace the "
++                    "guest's vertical blank by the display's when its refresh rate is a whole "
++                    "multiple of the guest's (60 or 120 Hz for a 60 Hz game). Direct3D 12 paces "
++                    "by the display; Vulkan only waits for it (FIFO presentation).")
++    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
++
+ REXCVAR_DEFINE_INT32(present_safe_area_x, 90, "UI/Presenter",
+                      "Horizontal safe area percentage (0-100)")
+     .range(0, 100);
+@@ -1016,6 +1027,7 @@ std::unique_lock<std::mutex> Presenter::ConsumeGuestOutput(
+   // inactive.
+   const GuestOutputProperties& properties = guest_output_properties_[mailbox_index];
+   mailbox_index_or_max_if_inactive_out = properties.IsActive() ? mailbox_index : UINT32_MAX;
++  consumed_guest_output_sequence_.store(properties.sequence, std::memory_order_relaxed);
+   if (properties_out) {
+     *properties_out = properties;
+   }
+@@ -1692,6 +1704,7 @@ Presenter::PaintResult Presenter::PaintAndPresent(bool execute_ui_drawers) {
+   PaintResult result = PaintAndPresentImpl(execute_ui_drawers);
+   if (result == PaintResult::kPresented || result == PaintResult::kPresentedSuboptimal) {
+     g_presented_frames.fetch_add(1, std::memory_order_relaxed);
++    RecordPresent();
+   }
+   switch (result) {
+     case PaintResult::kPresented:
+@@ -2071,6 +2084,69 @@ void Presenter::PaintThreadMain() {
+   }
+ }
+ 
++void Presenter::RecordPresent() {
++  if (!REXCVAR_GET(log_present_pacing)) {
++    return;
++  }
++  using Clock = std::chrono::steady_clock;
++  const Clock::time_point now = Clock::now();
++  const uint64_t sequence = consumed_guest_output_sequence_.load(std::memory_order_relaxed);
++  std::lock_guard<std::mutex> lock(present_stats_mutex_);
++  PresentStats& stats = present_stats_;
++  if (stats.window_start == Clock::time_point{}) {
++    stats.window_start = now;
++  }
++  ++stats.presents;
++  if (sequence && sequence != stats.last_sequence) {
++    stats.last_sequence = sequence;
++    if (stats.last_new_frame != Clock::time_point{}) {
++      const double ms =
++          std::chrono::duration<double, std::milli>(now - stats.last_new_frame).count();
++      ++stats.new_frames;
++      stats.spacing_sum_ms += ms;
++      stats.spacing_worst_ms = std::max(stats.spacing_worst_ms, ms);
++      ++stats.spacing[std::min(PresentStats::kBuckets - 1, size_t(ms * 4.0))];
++    }
++    stats.last_new_frame = now;
++  }
++  const double seconds = std::chrono::duration<double>(now - stats.window_start).count();
++  if (seconds < 30.0) {
++    return;
++  }
++  if (stats.new_frames) {
++    const double average = stats.spacing_sum_ms / double(stats.new_frames);
++    // The 99th percentile from the buckets, and how many frames came much
++    // later or much sooner than average: even pacing has neither.
++    uint64_t seen = 0, p99_bucket = 0, long_gaps = 0, short_gaps = 0;
++    const uint64_t p99_rank = (stats.new_frames * 99 + 99) / 100;
++    for (size_t i = 0; i < PresentStats::kBuckets; ++i) {
++      const double bucket_ms = (double(i) + 0.5) / 4.0;
++      if (bucket_ms > average * 1.5)
++        long_gaps += stats.spacing[i];
++      if (bucket_ms < average * 0.5)
++        short_gaps += stats.spacing[i];
++      if (seen < p99_rank) {
++        seen += stats.spacing[i];
++        if (seen >= p99_rank)
++          p99_bucket = i;
++      }
++    }
++    REXLOG_INFO(
++        "[present] {:.0f} s: {} new frames shown ({:.1f}/s) in {} presents ({:.0f}/s); spacing "
++        "{:.1f} ms average, {:.1f} ms 99th percentile, {:.1f} ms worst; {} over 1.5x average, {} "
++        "under half",
++        seconds, stats.new_frames, double(stats.new_frames) / seconds, stats.presents,
++        double(stats.presents) / seconds, average, (double(p99_bucket) + 1.0) / 4.0,
++        stats.spacing_worst_ms, long_gaps, short_gaps);
++  }
++  const Clock::time_point last_new_frame = stats.last_new_frame;
++  const uint64_t last_sequence = stats.last_sequence;
++  stats = PresentStats();
++  stats.window_start = now;
++  stats.last_new_frame = last_new_frame;
++  stats.last_sequence = last_sequence;
++}
++
+ void Presenter::HandleUIDrawersChangeFromUIThread(bool drawers_were_empty) {
+   if (is_in_ui_thread_paint_) {
+     // Defer the refresh so no dangerous lifecycle-related changes happen during
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index ed3abad..f771295 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -26,6 +26,7 @@
+ #include <rex/logging.h>
+ #include <rex/math.h>
+ #include <rex/platform.h>
++#include <rex/ui/flags.h>
+ #include <rex/ui/vulkan/presenter.h>
+ #include <rex/ui/vulkan/util.h>
+ 
+@@ -2292,9 +2293,13 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+   // interfering with GPU command processing, and also to allow tearing so
+   // variable refresh rate may be used where it's available.
+   // Note: If the priorities here are changes, update the cvar descriptions.
+-  if (REXCVAR_GET(vulkan_allow_present_mode_immediate) &&
+-      std::find(present_modes.cbegin(), present_modes.cend(), VK_PRESENT_MODE_IMMEDIATE_KHR) !=
+-          present_modes.cend()) {
++  // vsync_to_display: wait for the display's vertical blank (FIFO, available
++  // everywhere).
++  if (REXCVAR_GET(vsync_to_display)) {
++    swapchain_create_info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
++  } else if (REXCVAR_GET(vulkan_allow_present_mode_immediate) &&
++             std::find(present_modes.cbegin(), present_modes.cend(),
++                       VK_PRESENT_MODE_IMMEDIATE_KHR) != present_modes.cend()) {
+     // Allowing tearing to reduce latency, and possibly variable refresh rate
+     // (though on Windows with borderless fullscreen, GDI copying is used
+     // instead of independent flip, so it's not supported there).
+@@ -4166,6 +4171,9 @@ VkPipeline VulkanPresenter::CreateGuestOutputPaintPipeline(GuestOutputPaintEffec
+   VkPipelineInputAssemblyStateCreateInfo input_assembly_state = {};
+   input_assembly_state.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+   input_assembly_state.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
++  // This pass draws four non-indexed vertices, so restart cannot affect its
++  // geometry. Metal requires restart to be enabled for strip topologies.
++  input_assembly_state.primitiveRestartEnable = VK_TRUE;
+ 
+   VkPipelineViewportStateCreateInfo viewport_state = {};
+   viewport_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+diff --git a/src/ui/window.cpp b/src/ui/window.cpp
+index c077fd6..0ab77d1 100644
+--- a/src/ui/window.cpp
++++ b/src/ui/window.cpp
+@@ -31,6 +31,11 @@ REXCVAR_DEFINE_INT32(window_height, 0, "UI/Window",
+     .range(0, 8192)
+     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+ 
++REXCVAR_DEFINE_BOOL(window_high_pixel_density, true, "UI/Window",
++                    "Use a high-density back buffer on Retina/HiDPI displays. "
++                    "Disable to reduce presentation pixel count without changing the display mode")
++    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
++
+ // kHotReload (default): Window::SetFullscreen can be applied live, so the
+ // change callback registered in ReXApp::SetupPresentation keeps the window
+ // in sync whenever this cvar is changed at runtime.
+diff --git a/src/ui/window_sdl.cpp b/src/ui/window_sdl.cpp
+index 6642455..92244b6 100644
+--- a/src/ui/window_sdl.cpp
++++ b/src/ui/window_sdl.cpp
+@@ -138,7 +138,10 @@ WindowSDL::~WindowSDL() {
+ bool WindowSDL::OpenImpl() {
+   // SDL window coordinates are physical pixels on Windows and X11. Cocoa
+   // uses logical points and applies the backing scale itself.
+-  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
++  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;
++  if (REXCVAR_GET(window_high_pixel_density)) {
++    flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
++  }
+ #if REX_PLATFORM_MAC
+   int initial_width = int(GetDesiredLogicalWidth());
+   int initial_height = int(GetDesiredLogicalHeight());
