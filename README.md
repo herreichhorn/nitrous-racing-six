@@ -1,6 +1,8 @@
 # Nitrous Racing Six
 
-An unofficial, fan-made native version of **Ridge Racer 6** (Xbox 360, 2005) for **Android** and the **Mac**.
+An unofficial, fan-made native version of **Ridge Racer 6** (Xbox 360, 2005) for **Android** and **Mac**. 
+
+I love gaming, but I'm no developer. Still I wanted to have **Ridge Racer 6** running on my AYN Odin 3 Portal. So yes, I'm absolutely transparent about it: this application that I mainly made for myself, was created by heavily relying on AI. Specifically Claude Code (surprise!). As I hate AI slop, I tried to make it the best that I can, did quite a lot of testing, trying to optimize the application and adding some enhancement. If you also want to play the game on your Android handheld today, please feel free to use **Nitrous Racing Six**.
 
 The app contains nothing of the game. You bring your own disc: at the first start the app reads your `.iso`,
 translates the game's program and builds it for your device. After that it starts the game right away.
@@ -9,23 +11,21 @@ translates the game's program and builds it for your device. After that it start
 > Other versions are not supported. Do not ask for the game here, and do not pass on the game files or the program
 > that the app builds from them.
 
-Not affiliated with or endorsed by Bandai Namco Entertainment, who own Ridge Racer and its trademarks.
+This is not affiliated with or endorsed by Bandai Namco Entertainment, who own Ridge Racer and its trademarks.
 
 **Status: 0.1, the first public version.** It has been tested on three devices: an AYN Odin 3 Portal, an AYN Thor and a
 MacBook Air with an M5.
 
-## What it can do
+## Main features
 
-- a native renderer: the game's own graphics calls are drawn with Vulkan, no graphics chip is emulated. The emulated
-  graphics are still there as a second choice (*Advanced, Renderer*)
-- 1280x720 like on the Xbox 360, 1920x1080 or, on a fast enough chip, 2560x1440, on the Mac also 3840x2160
-- 60 frames per second (more is not possible: the game's speed is tied to it)
+- a native renderer: the game's own graphics calls are drawn with Vulkan, no graphics chip is emulated. However, the emulated
+  graphics are still there as a second choice (*Advanced, Renderer*) including device specific presets: *Performance*, *Enhanced* and *Sharp*
+- resolution: 1280x720 like on the Xbox 360, 1920x1080 or, on a fast enough chip, 2560x1440, on the Mac also 3840x2160
+- optimized to hold 60 frames per second with optimal clocks not to cause any stutters on your handheld's display
 - anti-aliasing (FXAA or MSAA) and texture filtering
-- effects the original does not have, each of them optional: ambient occlusion, glossy reflections, finer glow, motion blur
-  and colour looks. Hold *Y* in the settings to compare with the original
-- a menu in the game for picture, effects, sound, player name and language. It stops the race and shows most changes at
-  once, the resolution included. Three modes: *Performance*, *Enhanced* and *Sharp*
-- skipping the logos at the start
+- additional graphical enhancements, each of them optional: ambient occlusion, glossy reflections, finer glow, motion blur
+  and colour looks. Hold *Y* in the app's menu on your handheld to compare with the original
+- option for skipping the logos at the start
 - export and import of your saves
 
 ![The same moment of a race, before and after](docs/images/before-after.jpg)
@@ -70,10 +70,10 @@ for a second. Its last page, *Advanced*, has the graphics driver, your saves and
 Leaving the app in the middle of a race opens the menu too, so the race waits for you.
 
 **Without a controller:** tap *MENU*, then *Settings, Advanced, Touch controls* for buttons on the screen. They are off at
-first.
+first. Playing on a phone without a controller has not been tested.
 
 If the game ends within its first 30 seconds, the next start opens a page on which you can change the driver and the
-settings.
+settings as a failsafe.
 
 **Updates:** install the new version over the old one. Your saves stay, and the app builds the game again by itself,
 without the `.iso`. Removing the app removes your saves too: use *Advanced, Export saves* first.
@@ -93,11 +93,8 @@ Apple's free command line tools; the app offers to install them.
 
 ## Known problems
 
-- An effect that is shown for the first time can cause a short stutter.
-- Changing the resolution during a race makes the picture hang for a moment.
-- On the Odin 3 the graphics chip hung once in all my tests, with the emulated graphics, which ended the game. I do not
-  know why.
-- 120 Hz displays show the game at 60.
+- An effect that is shown for the first time can cause a brief compilation stutter.
+- Changing the resolution during a race is possible but makes the picture hang for a moment.
 - Playing over the network does not work.
 
 **Something wrong?** In the menu choose *Advanced, Save log* and attach the `.zip` to an issue, with your device and what
@@ -127,7 +124,7 @@ This project stands on the work of others, above all:
   [james2doyle](https://github.com/james2doyle/borderlands-2-android-recomp) for their work on Android
 - [XDroid360](https://github.com/udarmolota/XDroid360) for the idea of building on the device
 
-Much of the code here was written with the help of Claude, an AI model by Anthropic.
+Much of the code here was written with the help of Claude, an AI model by Anthropic. As mentioned above, a tried my best to make this app safe to use. Also I tried to make sure it runs with as few permissions as possible, not connecting to the internet and designing it to not use any personal data, but you will use it at your own risk, so accordingly I deny any liability for any harm to your hardware or software that might occurr.
 
 ## Licence
 
