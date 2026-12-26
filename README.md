@@ -18,7 +18,7 @@ MacBook Air with an M5.
 
 - a native renderer: the game's own graphics calls are drawn with Vulkan, no graphics chip is emulated. The emulated
   graphics are still there as a second choice (*Advanced, Renderer*)
-- 1280x720 like on the Xbox 360, 1920x1080 or 2560x1440, on the Mac also 3840x2160
+- 1280x720 like on the Xbox 360, 1920x1080 or, on a fast enough chip, 2560x1440, on the Mac also 3840x2160
 - 60 frames per second (more is not possible: the game's speed is tied to it)
 - anti-aliasing (FXAA or MSAA) and texture filtering
 - effects the original does not have, each of them optional: ambient occlusion, glossy reflections, finer glow, motion blur
@@ -35,20 +35,24 @@ MacBook Air with an M5.
 ## Android
 
 **You need** a 64-bit ARM device with Android 10 or later, a fast graphics chip with Vulkan, and about 7 GB of free
-space besides the `.iso`. What we measured, with the Turnip driver named below:
+space besides the `.iso`. What I measured, with the Turnip driver named below:
 
 | Device | Chip | Picture | Frame rate |
 |---|---|---|---|
 | AYN Odin 3 Portal | Snapdragon 8 Elite, Adreno 830 | *Enhanced*: 1920x1080, MSAA 4x, all effects | 60 fps |
 | | | 2560x1440, FXAA, ambient occlusion | 60 fps |
 | | | 2560x1440, MSAA 4x | at its limit |
+| AYN Thor | Snapdragon 8 Gen 2, Adreno 740 | *Performance*: 1280x720, FXAA | 60 fps |
+| | | *Enhanced*: 1280x720, FXAA, reflections, glow | 60 fps |
+| | | *Sharp*: 1920x1080, FXAA | about 60 fps, driven only briefly |
+| | | 1920x1080, MSAA 4x, all effects | about 32 fps |
 
-On Adreno chips with a number below 820 the app starts with *Performance* (1280x720, no effects); you can choose more. The
-AYN Thor (Adreno 740) reached about 59 fps at 1280x720 with an earlier test version. Slower chips have not
-been tested. Below 60 frames per second the game itself runs slower, because its speed is tied to them.
+On Adreno chips with a number below 820, such as the Thor's, the three modes are lighter, as the table shows. The app
+starts with *Performance* there and offers no more than 1920x1080. I have not tested slower chips. Below 60 frames per second
+the game itself runs slower, because its speed is tied to them.
 
 1. Install `NitrousRacingSix-<version>-android.apk`. Android asks whether you allow apps from this source.
-2. **Snapdragon: choose a Turnip driver first.** Press *Graphics driver…* and pick a Turnip driver as a `.zip` file. We
+2. **Snapdragon: choose a Turnip driver first.** Press *Graphics driver…* and pick a Turnip driver as a `.zip` file. I
    used the ones by [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases):
 
    | Graphics chip | File |
@@ -91,7 +95,7 @@ Apple's free command line tools; the app offers to install them.
 
 - An effect that is shown for the first time can cause a short stutter.
 - Changing the resolution during a race makes the picture hang for a moment.
-- On the Odin 3 the graphics chip hung once in all our tests, with the emulated graphics, which ended the game. We do not
+- On the Odin 3 the graphics chip hung once in all my tests, with the emulated graphics, which ended the game. I do not
   know why.
 - 120 Hz displays show the game at 60.
 - Playing over the network does not work.
@@ -114,7 +118,7 @@ This project stands on the work of others, above all:
   fixes are the heart of it
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk) by Tom Clay and [Xenia](https://xenia.jp) by Ben Vanik and
   contributors, which translate and run Xbox 360 programs
-- [stuken](https://github.com/stuken/rr6), whose native renderer for Ridge Racer 6 is what ours is made from, with parts of
+- [stuken](https://github.com/stuken/rr6), whose native renderer for Ridge Racer 6 is what mine is made from, with parts of
   re:Blue by Tom Clay, and the authors of [plume](https://github.com/renderbag/plume) and
   [XenosRecomp](https://github.com/hedge-dev/XenosRecomp), on which it stands
 - [Alan Bradburne](https://github.com/abradburne), who brought the game to the Mac

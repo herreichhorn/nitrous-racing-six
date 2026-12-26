@@ -29450,10 +29450,10 @@ index 0000000..7a4e1d1
 +}  // namespace rr6::style
 diff --git a/src/pause_menu.cpp b/src/pause_menu.cpp
 new file mode 100644
-index 0000000..63d480d
+index 0000000..f783416
 --- /dev/null
 +++ b/src/pause_menu.cpp
-@@ -0,0 +1,1347 @@
+@@ -0,0 +1,1372 @@
 +// The menu over the game: Esc, or Back + Start held for a second.
 +//
 +//   Keep playing      back to the game
@@ -29492,6 +29492,7 @@ index 0000000..63d480d
 +#include <iterator>
 +#include <map>
 +#include <memory>
++#include <span>
 +#include <string>
 +#include <string_view>
 +#include <system_error>
@@ -29530,11 +29531,12 @@ index 0000000..63d480d
 +
 +REXCVAR_DEFINE_INT32(rr6_max_lines, 0, "RR6",
 +                     "The highest resolution offered, in lines; 0 = all of them. The Android app "
-+                     "sets it to 720 on graphics chips that are too slow for more.");
++                     "sets it to 720 on graphics chips that are too slow for more. The native "
++                     "renderer still offers 1080 lines there, and lighter modes.");
 +
 +REXCVAR_DEFINE_BOOL(rr6_lines_chosen, false, "RR6",
 +                    "The player chose the resolution in the menu: with the native renderer it "
-+                    "stays, even above rr6_max_lines.");
++                    "stays, up to 1080 lines even above rr6_max_lines.");
 +
 +REXCVAR_DECLARE(std::string, rr6_quit_key);
 +REXCVAR_DECLARE(std::string, rr6_player_name);
@@ -29744,7 +29746,18 @@ index 0000000..63d480d
 +    {2160, 1, true, 50, true, true, 2},
 +#endif
 +};
++// For a graphics chip that is too slow for these, such as the Adreno 740.
++constexpr Preset kSlowPresets[] = {
++    {720, 1, false, 0, false, false, 0},
++    {720, 1, false, 0, true, true, 1},
++    {1080, 1, false, 0, false, false, 0},
++};
 +constexpr int kEnhanced = 1;
++constexpr int kSharp = 2;
++
++std::span<const Preset> Presets() {
++  return SlowChip() ? std::span<const Preset>(kSlowPresets) : std::span<const Preset>(kPresets);
++}
 +
 +void ApplySamples(int msaa, bool fxaa) {
 +  Apply("swap_post_effect", fxaa ? "fxaa_extreme" : "none", true);
@@ -29753,7 +29766,7 @@ index 0000000..63d480d
 +}
 +
 +void ApplyPreset(int choice) {
-+  const Preset& p = kPresets[choice];
++  const Preset& p = Presets()[choice];
 +  SetLines(p.lines);
 +  ApplySamples(p.msaa, p.msaa == 1);
 +  Apply("rr6_ssao", p.occlusion ? "true" : "false");
@@ -29765,8 +29778,8 @@ index 0000000..63d480d
 +
 +int ChosenPreset() {
 +  using rex::cvar::Query;
-+  for (int i = 0; i < int(std::size(kPresets)); ++i) {
-+    const Preset& p = kPresets[i];
++  for (int i = 0; i < int(Presets().size()); ++i) {
++    const Preset& p = Presets()[i];
 +    if (Lines() == p.lines && Samples() == p.msaa && Query<bool>("rr6_fxaa") == (p.msaa == 1) &&
 +        Query<bool>("rr6_ssao") == p.occlusion && Query<int32_t>("rr6_motion_blur") == p.blur &&
 +        Query<bool>("rr6_reflections") == p.reflections && Query<bool>("rr6_bloom") == p.glow &&
@@ -29782,6 +29795,8 @@ index 0000000..63d480d
 +#else
 +constexpr int kNativeLines[] = {720, 1080, 1440, 2160};
 +#endif
++constexpr const char* kNativeLineNames[] = {"720p", "1080p", "1440p", "2160p"};
++constexpr int kSlowChipLines = 1080;  // the most that is offered there
 +#endif
 +
 +void ApplyDisplayVSync(bool on) {
@@ -30067,20 +30082,22 @@ index 0000000..63d480d
 +    std::vector<Option>& graphics = pages.front().options;
 +    for (Option& option : graphics) {
 +      if (std::string_view(option.label) == "Mode") {
-+        option = {"Mode", "Performance runs lightest, Enhanced has every effect, Sharp the finest "
-+                  "picture.", false, {"Performance", "Enhanced", "Sharp"},
++        option = {"Mode", SlowChip() ? "Performance runs lightest, Enhanced adds effects, Sharp a "
++                                       "finer picture."
++                                     : "Performance runs lightest, Enhanced has every effect, "
++                                       "Sharp the finest picture.",
++                  false, {"Performance", "Enhanced", "Sharp"},
 +                  [] { return ChosenPreset(); },
 +                  [](int choice) {
 +                    ApplyPreset(choice);
 +                    Apply("rr6_lines_chosen", "true");
 +                  }};
 +      } else if (std::string_view(option.label) == "Resolution") {
-+        option = {"Resolution", option.help, false,
-+#if REX_PLATFORM_ANDROID
-+                  {"720p", "1080p", "1440p"},
-+#else
-+                  {"720p", "1080p", "1440p", "2160p"},
-+#endif
++        std::vector<const char*> names;
++        for (size_t i = 0; i < std::size(kNativeLines); ++i) {
++          if (!SlowChip() || kNativeLines[i] <= kSlowChipLines) names.push_back(kNativeLineNames[i]);
++        }
++        option = {"Resolution", option.help, false, std::move(names),
 +                  [] {
 +                    const auto* at = std::find(std::begin(kNativeLines), std::end(kNativeLines), Lines());
 +                    return at == std::end(kNativeLines) ? -1 : int(at - kNativeLines);
@@ -30742,6 +30759,14 @@ index 0000000..63d480d
 +    ApplyMode(kPerformance);
 +    SaveSettings();
 +  }
++#ifdef RR6_NATIVE_GPU
++  // Chosen with an earlier version, which offered it.
++  if (UsesNativeRenderer() && SlowChip() && Lines() > kSlowChipLines) {
++    REXLOG_INFO("[menu] {}p is too much for this graphics chip: Sharp, {}p", Lines(), kSlowChipLines);
++    ApplyPreset(kSharp);
++    SaveSettings();
++  }
++#endif
 +  g_running_lines = Lines();
 +  g_running_language = Language();
 +  SetMenuRequestHandler([] {

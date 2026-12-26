@@ -67,6 +67,6 @@ renderer's own shaders when the apps are built. It is not part of them.
 
 The full texts of the licences are in the apps: `assets/licenses` in the APK, `Contents/Resources/licenses` in the Mac app.
 
-## Our own
+## My own
 
 The app icon, the menu, the 1080p mode and the builder on the device. The sound of the achievements is Sirhalo23's own.

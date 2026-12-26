@@ -1,7 +1,7 @@
 # Building
 
-This repository holds our own code and patches. The scripts fetch the projects they belong to at fixed commits. You need
-your own Ridge Racer 6 (USA) disc image, also to build: our code follows the translated program, and the scripts compare
+This repository holds my own code and patches. The scripts fetch the projects they belong to at fixed commits. You need
+your own Ridge Racer 6 (USA) disc image, also to build: my code follows the translated program, and the scripts compare
 the finished app with it to make sure that nothing of the game got in.
 
 Everything goes to `work` (about 10 GB with the compiler), finished apps to `dist`. **Never pass on anything from
@@ -64,7 +64,7 @@ SDK if you change it; `tools/export-patches.sh` writes them back to the patches.
 | Folder | What it is |
 |---|---|
 | `android/app` | the Android app: setup, building on the device, controls on the screen, drivers |
-| `game-patches` | our changes to RidgeRacer6-Recompilation: menu, settings, shader list, Mac app |
+| `game-patches` | my changes to RidgeRacer6-Recompilation: menu, settings, shader list, Mac app |
 | `sdk-patches` | changes to the ReXGlue SDK for Android |
 | `work/RidgeRacer6-Recompilation/native` | the native renderer, part of `game-patches`; see its `README.md` |
 | `mac/rexglue-sdk.patch` | changes to the ReXGlue SDK for the Mac |

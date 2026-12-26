@@ -1,21 +1,22 @@
 # Picture, efficiency and even frames
 
 What this version adds to the game's picture, why it still needs less of the graphics chip than emulation, and how the
-frames come out evenly. All numbers are our own measurements, with the device they were taken on. The Odin 3 ran with the
+frames come out evenly. All numbers are my own measurements, with the device they were taken on. The Odin 3 ran with the
 Turnip driver named in the [README](../README.md).
 
 ## Before and after
 
 ![The same moment of a race before and after: the whole picture, the car, and barriers beside the road](images/before-after.jpg)
 
-Both sides show the same frame: the race stood still while we changed the settings. Taken on the Mac.
+Both sides show the same frame: the race stood still while I changed the settings. Taken on the Mac.
 
 - **Top:** the motion blur. The surroundings blur, your own car stays sharp.
 - **Middle:** light and shadow. Before, the exhaust pipes shine although they are below the car, and the wing throws no shadow.
   After, both are in the shade, and the sky shows in the paint and the window.
 - **Bottom:** edges and textures, enlarged. The motion blur is off here, to compare them fairly.
 
-"Before" is the game at the Xbox 360's 1280x720 with nothing added. "After" is the mode *Enhanced*, on the Mac 2560x1440, on Android 1920x1080. Each part can be
+"Before" is the game at the Xbox 360's 1280x720 with nothing added. "After" is the mode *Enhanced* on the Mac, at
+2560x1440. On Android it is 1920x1080; slower chips, such as the AYN Thor's, get a lighter one at 1280x720. Each part can be
 switched off in the menu, and holding *Y* there shows the original effects and colours again.
 
 | | What it does |
@@ -43,7 +44,7 @@ late.
 
 ![Time per frame in two races, before and after](images/frame-times.svg)
 
-It was not the shaders, as we first thought: with all of them ready the frame rate stayed the same. The graphics chip had too much
+It was not the shaders, as I first thought: with all of them ready the frame rate stayed the same. The graphics chip had too much
 to do. A frame was drawn in about 190 passes, because some 240 small copies of data kept interrupting the drawing. Each
 interruption makes a chip like this one store its picture and load it again. Now the copies are collected and done before
 the drawing starts. The idea is from [xenia-edge](https://github.com/has207/xenia-edge).
@@ -72,7 +73,7 @@ to Direct3D are answered by a renderer that speaks Vulkan. It is based on [stuke
 | MacBook Air M5, 1280x720, time of the graphics chip per frame in a race | 11.5 ms | 6.0 ms |
 | AYN Odin 3, 2560x1440, no anti-aliasing | 44 fps | 60 fps |
 
-**Not doing work twice.** We then looked at what is drawn in each frame:
+**Not doing work twice.** I then looked at what is drawn in each frame:
 
 - FXAA ran twice, and after a copy of the whole picture. Now it runs once and does the job of that copy.
 - Three more copies of the whole picture are gone. Where the old content is replaced anyway, two images trade places.
@@ -98,16 +99,16 @@ Ridge Racer 6 ties its speed to 60 frames per second. An average of 60 is not en
 display for two refreshes, you see a small jerk.
 
 - **The display sets the pace.** On Android the app asks for the display's 60 Hz mode and lets each refresh release the next
-  frame. A timer of our own, which we had first, drifts against the display, so that every now and then a frame misses its
+  frame. A timer of its own, which the app had first, drifts against the display, so that every now and then a frame misses its
   refresh.
 - **Reserve.** A frame has 16.7 ms. Everything above that is saved leaves room for busy scenes.
 - **Building ahead.** The game's shaders are translated while it starts, all 176 of them, in about a quarter of a second on the
-  M5. The 151 combinations of shaders and settings that we saw the game use are then prepared in the background, so that
+  M5. The 151 combinations of shaders and settings that I saw the game use are then prepared in the background, so that
   few have to be built in the middle of a race. On Android the driver's results are kept for the next start.
-- **Counting.** Every 30 seconds the log says how many frames came late, so we do not have to trust our eyes.
+- **Counting.** Every 30 seconds the log says how many frames came late, so I do not have to trust my eyes.
 
 On the Odin 3 at 2560x1440 with FXAA, 1 of about 37,900 frames came late in 14 minutes. At 1920x1080 in *Enhanced* it was 1 in 90
-seconds of racing.
+seconds of racing. On the AYN Thor in *Performance*, at 1280x720, it was 1 of about 7,200 in two minutes.
 
 **What is not perfect:** an effect that appears for the first time can still cause a short stutter, and changing the resolution
 makes the picture hang for up to 0.2 seconds (M5).
