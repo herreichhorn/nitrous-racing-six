@@ -6,11 +6,14 @@ Turnip driver named in the [README](../README.md).
 
 ## Before and after
 
-![The same moment of a race before and after: the whole picture, the back of the car, and the edges of a bridge](images/before-after.jpg)
+![The same moment of a race before and after: the whole picture, the car, and barriers beside the road](images/before-after.jpg)
 
-Both sides show the same frame: the race stood still while we changed the settings. Taken on the Mac. The top row shows the
-motion blur, the middle one the soft shadows below the wing and in the bumper, the bottom one the edges of a bridge from another
-frame, enlarged.
+Both sides show the same frame: the race stood still while we changed the settings. Taken on the Mac.
+
+- **Top:** the motion blur. The surroundings blur, your own car stays sharp.
+- **Middle:** light and shadow. Before, the exhaust pipes shine although they are below the car, and the wing throws no shadow.
+  After, both are in the shade, and the sky shows in the paint and the window.
+- **Bottom:** edges and textures, enlarged. The motion blur is off here, to compare them fairly.
 
 "Before" is the game at the Xbox 360's 1280x720 with nothing added. "After" is the mode *Enhanced*, on the Mac 2560x1440, on Android 1920x1080. Each part can be
 switched off in the menu, and holding *Y* there shows the original effects and colours again.
