@@ -13705,10 +13705,10 @@ index 0000000..a2925e9
 +
 diff --git a/native/src/gpu/hooks/wait.cpp b/native/src/gpu/hooks/wait.cpp
 new file mode 100644
-index 0000000..3750d2c
+index 0000000..f3b6d12
 --- /dev/null
 +++ b/native/src/gpu/hooks/wait.cpp
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,29 @@
 +// The wait for the frame (sub_82144DA0): the game's main thread asks the word
 +// at 0x824D4F30 over and over until the thread that presents sets it to 1.
 +// With this renderer the presenting thread really blocks until the display
@@ -13722,7 +13722,9 @@ index 0000000..3750d2c
 +
 +namespace {
 +constexpr uint32_t kFrameReady = 0x824D4F30;
-+constexpr auto kPause = std::chrono::microseconds(100);
++// Shorter pauses keep the processor from ever resting. Together with the same
++// pause in the SDK's XThread::Delay this halves its power in a race (M5).
++constexpr auto kPause = std::chrono::microseconds(500);
 +}  // namespace
 +
 +// (argument for what follows the wait, function to call meanwhile). None of
@@ -20166,10 +20168,10 @@ index 0000000..a9069f6
 +} // namespace rr6::gpu
 diff --git a/native/src/gpu/present.cpp b/native/src/gpu/present.cpp
 new file mode 100644
-index 0000000..3a7c897
+index 0000000..01c4df5
 --- /dev/null
 +++ b/native/src/gpu/present.cpp
-@@ -0,0 +1,795 @@
+@@ -0,0 +1,798 @@
 +/**
 + * @file    gpu/present.cpp
 + * @brief   End of frame: the deferred clear, the swapchain
@@ -20214,6 +20216,7 @@ index 0000000..3a7c897
 +#include "gpu/output.h"
 +#include "gpu/settings.h"
 +#include "gpu/perf_stats.h"
++#include "native_renderer.h"
 +#include "platform/platform.h"
 +
 +REXCVAR_DEFINE_INT32(rr6_fps_limit, 60, kCvarGroup,
@@ -20502,12 +20505,14 @@ index 0000000..3a7c897
 +}
 +
 +constexpr i32 kIdleFPS = 30;
++// Nobody sees the picture and the race stands still.
++constexpr i32 kAbsentFPS = 5;
 +
 +void PaceFrame(bool idle = false) {
 +  static Clock::time_point next{};
 +  i32 fps = REXCVAR_GET(rr6_fps_limit);
 +  if (idle && (fps <= 0 || fps > kIdleFPS))
-+    fps = kIdleFPS;
++    fps = RacePreview() ? kAbsentFPS : kIdleFPS;
 +  if (fps <= 0) {
 +    next = {};
 +    return;
@@ -26644,10 +26649,10 @@ index 0000000..c78a3b7
 +} // namespace rr6::gpu
 diff --git a/native/src/native_android.cpp b/native/src/native_android.cpp
 new file mode 100644
-index 0000000..08ebbf3
+index 0000000..cd12abc
 --- /dev/null
 +++ b/native/src/native_android.cpp
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,130 @@
 +// See native_android.h.
 +#if defined(__ANDROID__)
 +
@@ -26674,6 +26679,7 @@ index 0000000..08ebbf3
 +
 +#include "gpu/device.h"
 +#include "gpu/pipeline/driver_cache.h"
++#include "native_renderer.h"
 +
 +namespace rr6 {
 +namespace {
@@ -26685,6 +26691,7 @@ index 0000000..08ebbf3
 +bool OnEvent(void*, SDL_Event* event) {
 +  switch (event->type) {
 +    case SDL_EVENT_WILL_ENTER_BACKGROUND:
++      HoldRaceForAbsence();
 +      gpu::Video::ReleaseSurface(g_ui_pump);
 +      gpu::SaveDriverCache();
 +      break;
@@ -27016,10 +27023,10 @@ index 0000000..9b0141d
 +}  // namespace rr6
 diff --git a/native/src/native_renderer.h b/native/src/native_renderer.h
 new file mode 100644
-index 0000000..c81fb76
+index 0000000..595024b
 --- /dev/null
 +++ b/native/src/native_renderer.h
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,66 @@
 +// The native renderer next to the emulated graphics (SDK plugin "xenos").
 +//
 +// rr6_renderer = "native" chooses it at the start of the game. The hooks into
@@ -27078,6 +27085,9 @@ index 0000000..c81fb76
 +// The app (race_pause.cpp): the race stands still behind the menu. The picture
 +// then ends with the race: no pause menu, no dials.
 +bool RacePreview();
++
++// race_pause.cpp: the app leaves the screen; holds a race that is running.
++void HoldRaceForAbsence();
 +
 +// frame_stats.cpp: the game has finished a frame.
 +void GuestFrameDone();
@@ -27747,10 +27757,10 @@ index 76b0b41..709a7f3 100644
        char totals[96];
 diff --git a/src/app_actions.cpp b/src/app_actions.cpp
 new file mode 100644
-index 0000000..7df9630
+index 0000000..f04b9c4
 --- /dev/null
 +++ b/src/app_actions.cpp
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,256 @@
 +// See app_actions.h. The Mac's side; Android's is in rr6-android.
 +#include "app_actions.h"
 +
@@ -27970,8 +27980,14 @@ index 0000000..7df9630
 +    const fs::path logs = fs::absolute(fs::path(REXCVAR_GET(log_file))).parent_path();
 +    const bool done =
 +        !REXCVAR_GET(log_file).empty() &&
-+        RunScript("rm -f \"$1.part\"; { find \"$2\" -maxdepth 1 -type f -name '*.log*'; "
-+                  "echo \"$3\"; } | /usr/bin/zip -jqX - -@ > \"$1.part\" && "
++        // Players attach this in public: without the home folder, which names the
++        // user, and without the name of the speakers or headphones.
++        RunScript("t=$(mktemp -d) || exit 1; trap 'rm -rf \"$t\"' EXIT; "
++                  "for f in \"$2\"/*.log* \"$3\"; do [ ! -f \"$f\" ] || LC_ALL=C sed "
++                  "-e \"s|${HOME:-/Users/nobody}|~|g\" "
++                  "-e \"s|audio endpoint '.*': |audio endpoint: |\" "
++                  "\"$f\" > \"$t/$(basename \"$f\")\" || exit 1; done; "
++                  "(cd \"$t\" && /usr/bin/zip -qX - *) > \"$1.part\" && "
 +                  "mv -f \"$1.part\" \"$1\" || { rm -f \"$1.part\"; exit 1; }",
 +                  {file.string(), logs.string(), g_settings.string()});
 +    Note(done ? "The log is in " + file.filename().string() + "."
@@ -28916,7 +28932,7 @@ index 0000000..bd8db6d
 +
 +}  // namespace rr6
 diff --git a/src/overlay_input.cpp b/src/overlay_input.cpp
-index 6bdb181..7b60072 100644
+index 6bdb181..862e98d 100644
 --- a/src/overlay_input.cpp
 +++ b/src/overlay_input.cpp
 @@ -6,9 +6,12 @@
@@ -29071,7 +29087,20 @@ index 6bdb181..7b60072 100644
    }
  }
  
-@@ -161,6 +233,9 @@ void OverlayOpened() {
+@@ -152,6 +224,12 @@ void RemoveOverlayInput() {
+ 
+ void SetMenuRequestHandler(std::function<void()> handler) { g_menu_handler = std::move(handler); }
+ 
++void RequestMenu() {
++  if (g_menu_handler && !AnyOverlayOpen()) {
++    g_menu_handler();
++  }
++}
++
+ void SetAchievementsRequestHandler(std::function<void()> handler) {
+   g_achievements_handler = std::move(handler);
+ }
+@@ -161,6 +239,9 @@ void OverlayOpened() {
      g_opened_ms = NowMs();
      g_pad_pressed = 0;
      g_keys.clear();
@@ -29081,7 +29110,7 @@ index 6bdb181..7b60072 100644
    }
  }
  
-@@ -178,12 +253,45 @@ uint32_t TakePadPresses() { return g_pad_pressed.exchange(0); }
+@@ -178,12 +259,45 @@ uint32_t TakePadPresses() { return g_pad_pressed.exchange(0); }
  
  uint32_t PadHeld() { return g_pad_held.load(); }
  
@@ -29127,7 +29156,7 @@ index 6bdb181..7b60072 100644
  void RunOnUiThreadLater(std::function<void()> function) {
    if (g_context) {
      g_context->CallInUIThreadDeferred(std::move(function));
-@@ -197,7 +305,8 @@ bool OverlaySeesPad(uint32_t user, uint32_t buttons, int stick_x, int stick_y) {
+@@ -197,7 +311,8 @@ bool OverlaySeesPad(uint32_t user, uint32_t buttons, int stick_x, int stick_y) {
      return false;
    }
    // The left stick pushed most of the way counts as the D-pad.
@@ -29138,7 +29167,7 @@ index 6bdb181..7b60072 100644
    if (stick_y < -20000) seen |= pad::kDown;
    if (stick_x < -20000) seen |= pad::kLeft;
 diff --git a/src/overlay_input.h b/src/overlay_input.h
-index f22e76d..42484b6 100644
+index f22e76d..5278f46 100644
 --- a/src/overlay_input.h
 +++ b/src/overlay_input.h
 @@ -4,6 +4,7 @@
@@ -29158,7 +29187,17 @@ index f22e76d..42484b6 100644
  }  // namespace pad
  
  struct KeyPress {
-@@ -52,6 +55,18 @@ bool OverlayInputSettled();
+@@ -37,6 +40,9 @@ void RemoveOverlayInput();
+ void SetMenuRequestHandler(std::function<void()> handler);
+ void SetAchievementsRequestHandler(std::function<void()> handler);
+ 
++// UI thread: opens the menu as if the player had asked for it.
++void RequestMenu();
++
+ // UI thread: an overlay says when it appears and when it goes. While one is
+ // open the game is given an idle controller.
+ void OverlayOpened();
+@@ -52,6 +58,18 @@ bool OverlayInputSettled();
  uint32_t TakePadPresses();
  uint32_t PadHeld();
  std::vector<KeyPress> TakeKeyPresses();
@@ -29177,7 +29216,7 @@ index f22e76d..42484b6 100644
  
  // Runs a function on the UI thread a moment later (not from inside drawing).
  void RunOnUiThreadLater(std::function<void()> function);
-@@ -59,7 +74,8 @@ void RunOnUiThreadLater(std::function<void()> function);
+@@ -59,7 +77,8 @@ void RunOnUiThreadLater(std::function<void()> function);
  rex::ui::Window* OverlayWindow();
  
  // Game thread, for every controller state the game reads: the XINPUT button
@@ -31124,10 +31163,10 @@ index 2d59ae7..d6920a4 100644
  
 diff --git a/src/race_pause.cpp b/src/race_pause.cpp
 new file mode 100644
-index 0000000..7bf81c5
+index 0000000..149ef5b
 --- /dev/null
 +++ b/src/race_pause.cpp
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,114 @@
 +// Holds the race while one of our overlays (menu, achievements, quit question)
 +// is open, with the game's own pause: it stops the sound, the clock and the
 +// cars, and goes on drawing the race every frame, so that a change in the menu
@@ -31173,6 +31212,7 @@ index 0000000..7bf81c5
 +constexpr int64_t kDrivenMs = 1000;
 +
 +std::atomic<bool> g_preview{false};
++std::atomic<bool> g_racing{false};  // the player's race is running
 +
 +int64_t NowMs() {
 +  return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -31183,6 +31223,12 @@ index 0000000..7bf81c5
 +}  // namespace
 +
 +bool RacePreview() { return g_preview.load(std::memory_order_relaxed); }
++
++void HoldRaceForAbsence() {
++  if (!g_racing.load(std::memory_order_relaxed) || AnyOverlayOpen()) return;
++  REXLOG_INFO("[pause] the app leaves the screen in a race");
++  RequestMenu();
++}
 +
 +uint32_t PressForPause(const uint8_t* base) {
 +#ifdef RR6_NATIVE_GPU
@@ -31220,6 +31266,7 @@ index 0000000..7bf81c5
 +  was_paused = paused;
 +  if (!race || (!open && !paused)) ours = false;
 +  g_preview.store(paused && (open || ours), std::memory_order_relaxed);
++  g_racing.store(race && driven && !paused, std::memory_order_relaxed);
 +
 +  if (now - pressed_at < kPressMs) return pad::kStart;
 +  const int64_t wait = tries < kQuickTries ? kWaitMs : kLongWaitMs;
@@ -31236,10 +31283,10 @@ index 0000000..7bf81c5
 +}  // namespace rr6
 diff --git a/src/race_pause.h b/src/race_pause.h
 new file mode 100644
-index 0000000..6b2b89a
+index 0000000..3baa2c6
 --- /dev/null
 +++ b/src/race_pause.h
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,20 @@
 +// Holds the race while one of our overlays is open. See race_pause.cpp.
 +#pragma once
 +
@@ -31254,6 +31301,10 @@ index 0000000..6b2b89a
 +// Any thread: the race stands still behind an overlay of ours, and the picture
 +// shows nothing but the race.
 +bool RacePreview();
++
++// UI thread, when the app leaves the screen: opens our menu if the player is
++// racing, which holds the race until they are back and close it.
++void HoldRaceForAbsence();
 +
 +}  // namespace rr6
 diff --git a/src/rr6_recomp_app.h b/src/rr6_recomp_app.h

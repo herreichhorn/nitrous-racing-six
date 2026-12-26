@@ -473,10 +473,6 @@ public final class Rr6Activity extends SDLActivity
         if (slow) {
             args.add("--rr6_max_lines=720");
         }
-        // This test version: the chip's time is in the log.
-        if (new File(GpuSupport.KGSL_DEVICE_PATH).exists()) {
-            args.add("--gpu_cronometro=true");
-        }
         args.add("--log_flush_interval=1");
         return args.toArray(new String[0]);
     }

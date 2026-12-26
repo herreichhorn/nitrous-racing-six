@@ -28,6 +28,10 @@ MacBook Air with an M5.
 - skipping the logos at the start
 - export and import of your saves
 
+![The same moment of a race, before and after](docs/images/before-after.jpg)
+
+[More pictures, and how it became efficient and even](docs/picture-and-performance.md)
+
 ## Android
 
 **You need** a 64-bit ARM device with Android 10 or later, a fast graphics chip with Vulkan, and about 7 GB of free
@@ -40,7 +44,7 @@ space besides the `.iso`. What we measured, with the Turnip driver named below:
 | | | 2560x1440, MSAA 4x | at its limit |
 
 On Adreno chips with a number below 820 the app starts with *Performance* (1280x720, no effects); you can choose more. The
-AYN Thor (Adreno 740) has only been measured with the emulated graphics: 48 to 60 fps at 1280x720. Slower chips have not
+AYN Thor (Adreno 740) reached about 59 fps at 1280x720 with an earlier test version. Slower chips have not
 been tested. Below 60 frames per second the game itself runs slower, because its speed is tied to them.
 
 1. Install `NitrousRacingSix-<version>-android.apk`. Android asks whether you allow apps from this source.
@@ -58,6 +62,8 @@ been tested. Below 60 frames per second the game itself runs slower, because its
 
 **The menu** opens with *Back*, with the controller's home button, with *MENU* on the screen, or by holding Back + Start
 for a second. Its last page, *Advanced*, has the graphics driver, your saves and the log.
+
+Leaving the app in the middle of a race opens the menu too, so the race waits for you.
 
 **Without a controller:** tap *MENU*, then *Settings, Advanced, Touch controls* for buttons on the screen. They are off at
 first.
@@ -91,7 +97,10 @@ Apple's free command line tools; the app offers to install them.
 - Playing over the network does not work.
 
 **Something wrong?** In the menu choose *Advanced, Save log* and attach the `.zip` to an issue, with your device and what
-you did. The log contains your device's name and your player name, but nothing of the game.
+you did. It contains your device's model, the system's version, the graphics driver, your settings and player name, the controllers
+that were connected, when you played and, on Android after a crash, the system's report of it. It contains nothing of the
+game. Have a look at it before you post it. (On the Mac use *Save log* rather than the files themselves: it takes out the name
+of your user account.)
 
 ## Building it yourself
 

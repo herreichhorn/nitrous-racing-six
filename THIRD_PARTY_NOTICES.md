@@ -10,6 +10,7 @@ No file of the game and no code translated from it is in this repository or in t
 | [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) 0.10.0 | Tom Clay, with parts of [Xenia](https://xenia.jp) by Ben Vanik and the Xenia contributors | the translator and the runtime | BSD-3-Clause |
 | [rexglue-sdk, fork](https://github.com/Sirhalo23/rexglue-sdk) `d1c9df0` | Sirhalo23 | the SDK of the Mac app, and `sdk-patches/00` (adapted) | BSD-3-Clause |
 | Pull requests [1](https://github.com/Sirhalo23/rexglue-sdk/pull/1) and [5](https://github.com/Sirhalo23/rexglue-sdk/pull/5) to that fork | Alan Bradburne | driver cache, presenter, timers, measurements; part of `mac/rexglue-sdk.patch` and `sdk-patches/05` | BSD-3-Clause |
+| [xenia-edge](https://github.com/has207/xenia-edge) `f61c88877` | has207 and the Xenia contributors | the way to collect memory copies before the drawing, adapted in the SDK of both apps | BSD-3-Clause |
 | [rr6](https://github.com/stuken/rr6) `bbb6cd9` | stuken | the native renderer, changed: `native` in RidgeRacer6-Recompilation | 0BSD |
 | re:Blue, in the project above | Tom Clay | large parts of that renderer, named in the files | BSD-3-Clause |
 | [plume](https://github.com/stuken/plume) `2f9fb4c` | renderbag, stuken | draws with Vulkan; `native/patches/plume.patch` changes it | MIT |

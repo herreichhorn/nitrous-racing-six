@@ -4920,6 +4920,21 @@ index 4b32ad47..c3963dfb 100644
  
    // https://cs.rin.ru/forum/viewtopic.php?f=38&t=60668&hilit=gfwl+live&start=195
    // https://github.com/arkem/py360/blob/master/py360/constants.py
+diff --git a/src/system/xthread.cpp b/src/system/xthread.cpp
+index 234f2ffb..e5d38bea 100644
+--- a/src/system/xthread.cpp
++++ b/src/system/xthread.cpp
+@@ -1137,7 +1137,9 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
+   } else {
+     if (timeout_ms == 0) {
+       if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
+-        rex::thread::Sleep(std::chrono::microseconds(100));
++        // A game thread asks for a counter in a loop with this. Waking up more
++        // often keeps the processor from ever resting.
++        rex::thread::Sleep(std::chrono::microseconds(500));
+       } else {
+         rex::thread::MaybeYield();
+       }
 diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
 index b9072137..0c1758d8 100644
 --- a/src/ui/CMakeLists.txt

@@ -36,5 +36,10 @@ if find "$STAGE" -type f \( -iname '*.xex' -o -iname '*.iso' -o -name 'rr6_recom
     exit 1
 fi
 mkdir -p "$ROOT/dist"
-COPYFILE_DISABLE=1 tar -cf - -C "$STAGE" "$NAME" | xz -T0 -6 > "$ROOT/dist/$NAME.tar.xz"
+# Without the name of whoever packs it, and without the attributes macOS gives to files.
+OWNER=(--owner=0 --group=0 --numeric-owner)
+if tar --version | grep -q bsdtar; then
+    OWNER=(--uid 0 --gid 0 --uname root --gname root --no-xattrs --no-mac-metadata)
+fi
+COPYFILE_DISABLE=1 tar "${OWNER[@]}" -cf - -C "$STAGE" "$NAME" | xz -T0 -6 > "$ROOT/dist/$NAME.tar.xz"
 ls -lh "$ROOT/dist/$NAME.tar.xz"
