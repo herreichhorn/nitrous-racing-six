@@ -5801,6 +5801,26 @@ index f7712956..4a04abde 100644
                    paint_context_.anticipadas_aciertos, total,
                    100.0 * double(paint_context_.anticipadas_aciertos) / double(total));
      }
+diff --git a/src/ui/windowed_app_context_sdl.cpp b/src/ui/windowed_app_context_sdl.cpp
+index 7760c6c6..85f9a764 100644
+--- a/src/ui/windowed_app_context_sdl.cpp
++++ b/src/ui/windowed_app_context_sdl.cpp
+@@ -78,10 +78,13 @@ bool SDLWindowedAppContext::Initialize() {
+ }
+ 
+ void SDLWindowedAppContext::NotifyUILoopOfPendingFunctions() {
+-  // SDL_PushEvent is thread-safe by SDL contract.
++  // Straight into the queue. SDL_PushEvent would ask the event watchers first and wait for a watcher
++  // that is still running: when the app leaves the screen that one waits for the thread that draws, and
++  // the thread that draws may be the one calling this.
+   SDL_Event event{};
+   event.type = wakeup_event_type_;
+-  SDL_PushEvent(&event);
++  event.common.timestamp = SDL_GetTicksNS();
++  SDL_PeepEvents(&event, 1, SDL_ADDEVENT, 0, 0);
+ }
+ 
+ void SDLWindowedAppContext::PlatformQuitFromUIThread() {
 diff --git a/thirdparty/disruptorplus/include/disruptorplus/blocking_wait_strategy.hpp b/thirdparty/disruptorplus/include/disruptorplus/blocking_wait_strategy.hpp
 index 32d427d1..23fd3e1d 100644
 --- a/thirdparty/disruptorplus/include/disruptorplus/blocking_wait_strategy.hpp

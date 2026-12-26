@@ -82,7 +82,8 @@ FXAA a frame went from about 17 to about 8.6 million clock cycles, half the work
 **Waiting without working.** The console's program waits in loops that ask again and again whether something is done. On the
 Xbox 360 that did no harm; here it kept a processor core at full load. The program now sleeps between the
 questions: 34 % of one core instead of 118 % (M5). How long it sleeps matters too. With half a millisecond instead of a tenth the
-processor wakes up a third as often, and in a race it draws about half the power: 0.8 instead of 1.6 watts on the M5.
+processor wakes up a third as often and needs about half the power in a race: 0.9 instead of 1.7 watts (M5, with the display
+off).
 
 **Effects that pay attention to their cost.** Ambient occlusion is calculated at a limited size and laid over the full picture
 along the edges of things. The colour looks and the reflections take the place of steps the game has anyway, instead of adding new
