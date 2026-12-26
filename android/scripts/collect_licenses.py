@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The licences of everything in the APK, for its assets: collect_licenses.py <folder> <NDK>"""
+"""The licences of everything in the APK, for its assets: collect_licenses.py <folder> <NDK> <plume and XenosRecomp>"""
 import shutil
 import sys
 from pathlib import Path
@@ -29,6 +29,15 @@ parts = [("Nitrous Racing Six, app", root / "LICENSE", "GPL-3.0.txt"),
          ("Origins", root / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"),
          ("Android NDK", Path(sys.argv[2]) / "NOTICE", "android-ndk.txt"),
          ("clang and lld (LLVM)", work / "compiler/ready/LICENSE.TXT", "llvm.txt")]
+native, game = Path(sys.argv[3]), work / "RidgeRacer6-Recompilation/native"
+parts += [("Native renderer, from stuken/rr6", game / "licenses/rr6-LICENSE.txt", "native-renderer-rr6.txt"),
+          ("Native renderer, parts from re:Blue", game / "licenses/reblue-BSD-3-Clause.txt", "native-renderer-reblue.txt"),
+          ("plume", native / "plume/LICENSE", "plume.txt"),
+          ("volk, in plume", native / "plume/contrib/volk/LICENSE.md", "plume-volk.txt"),
+          ("Vulkan-Headers, in plume", native / "plume/contrib/Vulkan-Headers/LICENSE.md", "plume-Vulkan-Headers.txt"),
+          ("Vulkan Memory Allocator, in plume", native / "plume/contrib/VulkanMemoryAllocator/LICENSE.txt",
+           "plume-VulkanMemoryAllocator.txt"),
+          ("XenosRecomp", native / "XenosRecomp/LICENSE.md", "XenosRecomp.txt")]
 for folder in sorted((work / "sdk/thirdparty").iterdir()):
     if folder.is_dir() and folder.name != "libmspack":
         if folder.name in described:

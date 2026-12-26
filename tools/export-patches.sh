@@ -11,7 +11,7 @@ clean "$1"; clean "$2"
 git -C "$1" diff --binary 50d1c9d3268eff1ada34a413b026697a02331e0a HEAD -- . ':!src/dispatch_fixes.cpp' \
     > "$ROOT/game-patches/nitrous-racing-six.patch"
 git -C "$1" show HEAD:src/dispatch_fixes.cpp > "$ROOT/game-patches/dispatch_fixes.cpp"
-if grep -nE '^-.*(ctx\.(r|f|ctr|lr|cr)[0-9]*\.|REX_(LOAD|STORE)_)' "$ROOT"/game-patches/*.patch; then
+if grep -nE '^-.*(ctx\.(r|f|ctr|lr|cr)[0-9]*\.|REX_(LOAD|STORE)_)' "$ROOT"/game-patches/*.patch | grep -v 'rr6::'; then  # what calls our namespace was written by hand
     echo "ERROR: the patch takes out translated game code, which would then be in it." >&2
     exit 1
 fi

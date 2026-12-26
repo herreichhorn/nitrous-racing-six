@@ -909,6 +909,36 @@ index 56ee43b..4a11a6b 100644
      std::vector<SwapchainFramebuffer> swapchain_framebuffers;
    };
  
+diff --git a/src/core/exception_handler_posix.cpp b/src/core/exception_handler_posix.cpp
+index 8b1c76a..a098fb2 100644
+--- a/src/core/exception_handler_posix.cpp
++++ b/src/core/exception_handler_posix.cpp
+@@ -417,6 +417,9 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
+       return;
+     }
+   }
++  // Not a fault that anything here expects. The instruction runs again when this
++  // returns: let the system end the program then, instead of coming back forever.
++  signal(signal_number, SIG_DFL);
+ }
+ 
+ void ExceptionHandler::Install(Handler fn, void* data) {
+diff --git a/src/core/memory_posix.cpp b/src/core/memory_posix.cpp
+index b52bf39..9e22125 100644
+--- a/src/core/memory_posix.cpp
++++ b/src/core/memory_posix.cpp
+@@ -483,6 +483,11 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, siz
+     shm_unlink(full_path.c_str());
+     return kFileMappingHandleInvalid;
+   }
++  // Nothing opens it by name again. With the name gone the system frees the
++  // memory when the process ends, also without CloseFileMappingHandle: closing
++  // the window ends the process at once, and macOS then kept a gigabyte or so
++  // of each run until the next restart.
++  shm_unlink(full_path.c_str());
+   return static_cast<FileMappingHandle>(ret);
+ #endif
+ }
 diff --git a/src/core/perf/counter.cpp b/src/core/perf/counter.cpp
 index 536009e..206fcc2 100644
 --- a/src/core/perf/counter.cpp

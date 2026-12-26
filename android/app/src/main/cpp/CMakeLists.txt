@@ -86,12 +86,7 @@ foreach(_private imgui renderdoc xxhash SDL3::Headers)
 endforeach()
 rexglue_configure_target(main GPU_PLUGINS xenos)
 
-# The native renderer beside the emulated graphics, for tests on one's own devices only: the game's shaders, translated
-# on the computer, become part of the app. build_apk.sh sets the paths, see RidgeRacer6-Recompilation/native/README.md.
-option(RR6_NATIVE_GPU "Also build the native renderer. The app then holds parts of the game" OFF)
-if(RR6_NATIVE_GPU)
-    set(RR6_NATIVE_TARGET main)
-    set(RR6_NATIVE_XEX "" CACHE FILEPATH "The game's default.xex")
-    include("${RR6_GAME_DIR}/native/native.cmake")
-    target_link_libraries(main PRIVATE SDL3::SDL3 rex_android_gpu_driver android log)
-endif()
+# The native renderer beside the emulated graphics. build_apk.sh sets RR6_NATIVE_THIRDPARTY.
+set(RR6_NATIVE_TARGET main)
+include("${RR6_GAME_DIR}/native/native.cmake")
+target_link_libraries(main PRIVATE SDL3::SDL3 rex_android_gpu_driver android log)

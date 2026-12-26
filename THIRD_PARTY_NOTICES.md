@@ -10,6 +10,10 @@ No file of the game and no code translated from it is in this repository or in t
 | [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) 0.10.0 | Tom Clay, with parts of [Xenia](https://xenia.jp) by Ben Vanik and the Xenia contributors | the translator and the runtime | BSD-3-Clause |
 | [rexglue-sdk, fork](https://github.com/Sirhalo23/rexglue-sdk) `d1c9df0` | Sirhalo23 | the SDK of the Mac app, and `sdk-patches/00` (adapted) | BSD-3-Clause |
 | Pull requests [1](https://github.com/Sirhalo23/rexglue-sdk/pull/1) and [5](https://github.com/Sirhalo23/rexglue-sdk/pull/5) to that fork | Alan Bradburne | driver cache, presenter, timers, measurements; part of `mac/rexglue-sdk.patch` and `sdk-patches/05` | BSD-3-Clause |
+| [rr6](https://github.com/stuken/rr6) `bbb6cd9` | stuken | the native renderer, changed: `native` in RidgeRacer6-Recompilation | 0BSD |
+| re:Blue, in the project above | Tom Clay | large parts of that renderer, named in the files | BSD-3-Clause |
+| [plume](https://github.com/stuken/plume) `2f9fb4c` | renderbag, stuken | draws with Vulkan; `native/patches/plume.patch` changes it | MIT |
+| [XenosRecomp](https://github.com/stuken/reblue-XenosRecomp) `63a5e0f` | hedge-dev, stuken and others | translates the game's shaders on the player's device | MIT |
 
 ## Android only
 
@@ -41,7 +45,8 @@ the player adds them.
 | PowerPC disassembler from [GNU binutils](https://www.gnu.org/software/binutils/), only in the translator | GPL-2.0-or-later |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) (Mac), [Vulkan-Loader](https://github.com/KhronosGroup/Vulkan-Loader), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) | Apache-2.0 |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) | MIT, Apache-2.0 |
-| [glslang](https://github.com/KhronosGroup/glslang) | BSD-3-Clause and others |
+| [glslang](https://github.com/KhronosGroup/glslang), also in the native renderer | BSD-3-Clause and others |
+| in plume: [volk](https://github.com/zeux/volk) (MIT), Vulkan-Headers, Vulkan Memory Allocator, [metal-cpp](https://developer.apple.com/metal/cpp/) (Mac, Apache-2.0) | see here and below |
 | [CLI11](https://github.com/CLIUtils/CLI11), [Tracy](https://github.com/wolfpld/tracy) | BSD-3-Clause |
 | [xxHash](https://github.com/Cyan4973/xxHash) | BSD-2-Clause |
 | [utfcpp](https://github.com/nemtrif/utfcpp) | BSL-1.0 |
@@ -55,6 +60,9 @@ this repository fetch and patch it.
 
 **FFmpeg and libmspack:** everything needed to rebuild the apps with changed versions of them is fetched by the same
 scripts.
+
+**The shader compiler** [DXC](https://github.com/microsoft/DirectXShaderCompiler) (University of Illinois/NCSA) compiles the
+renderer's own shaders when the apps are built. It is not part of them.
 
 The full texts of the licences are in the apps: `assets/licenses` in the APK, `Contents/Resources/licenses` in the Mac app.
 

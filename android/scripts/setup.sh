@@ -11,6 +11,7 @@ FH2_COMMIT=6f88eeca7782fe8d894462e4f40156485fc9c350
 
 mkdir -p "$WORK"
 "$ROOT/tools/get-game-source.sh" "$GAME_SRC"
+"$ROOT/tools/get-native-source.sh" "$WORK/native" "$GAME_SRC"
 
 if [ ! -f "$SDK/.rr6-ready" ]; then
     [ ! -e "$SDK" ] || die "$SDK is not complete. Remove it and start again."

@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Puts together what the app needs to make the game on the device.
 
-    make_kit.py [--with-shaders] <native build folder> <output folder> [<clang resource folder>]
-
---with-shaders allows the native renderer's table of the game's shaders (see
-build_apk.sh). Such a kit is for one's own devices only.
+    make_kit.py <native build folder> <output folder> [<clang resource folder>]
 
 The kit holds our own code (compiled), the SDK's and Android's headers and link
 libraries, and the options of this very build. It holds nothing of the game: the
@@ -28,9 +25,6 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-with_shaders = "--with-shaders" in sys.argv
-if with_shaders:
-    sys.argv.remove("--with-shaders")
 build, kit = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 clang_folder = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else None
 
@@ -197,8 +191,6 @@ for i, word in enumerate(linker):
             continue
         if not own:
             arguments.append("@OBJECTS@")
-        if Path(word).name == "shader_cache.cpp.o" and not with_shaders:
-            fail("the game's shaders are among our own code (RR6_NATIVE_GPU)")
         name = f"{own:02d}-{Path(word).name}"
         run(strip, "-g", "-o", kit / "lib" / name, path)
         arguments.append(f"@KIT@/lib/{name}")

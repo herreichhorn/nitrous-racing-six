@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Refuses an APK with anything of the game in it.
 
-    check_apk.py [--with-shaders] <apk> <native build folder> <game folder>
-
---with-shaders allows the game's shaders (see build_apk.sh), and nothing else.
+    check_apk.py <apk> <native build folder> <game folder>
 
 Compares with what was made from the game on this computer: the translated
 program's own code and the game's files.
@@ -15,9 +13,6 @@ import sys
 import zipfile
 from pathlib import Path
 
-with_shaders = "--with-shaders" in sys.argv
-if with_shaders:
-    sys.argv.remove("--with-shaders")
 apk, build, game = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 translated = re.compile(r"(^|/)(rr6_recomp_(recomp|funcs|init|register|pch)\b[^/]*|sources\.cmake|"
                         r"libmain\.so|codegen\.[^/]*|.*\.(xex|iso|xsh|xpso|sfd|dat))$", re.I)
@@ -44,12 +39,6 @@ for path in objects:
     data = path.read_bytes()
     for at in range(len(data) // 8, len(data) // 2, len(data) // 60):
         pieces[data[at & ~3:(at & ~3) + 48]] = path.name
-# The native renderer's shaders, if this build has them.
-if not with_shaders:
-    for path in build.glob("**/shader_cache.cpp.o"):
-        data = path.read_bytes()
-        for at in range(len(data) // 8, len(data) * 7 // 8, len(data) // 200):
-            pieces[data[at & ~3:(at & ~3) + 48]] = "the game's shaders"
 pieces = {piece: source for piece, source in pieces.items() if len(set(piece)) > 12}
 if len(objects) < 40 or len(pieces) < 1000:
     sys.exit("check_apk.py: nothing to compare with")
@@ -88,5 +77,4 @@ files = list(contents(apk.read_bytes(), apk.name))
 problems = check(files)
 if problems:
     sys.exit("Something of the game is in the APK:\n  " + "\n  ".join(problems))
-print(f"Checked {len(files)} files against {len(pieces)} pieces of the game: none in the APK"
-      + (" BUT ITS SHADERS: never pass it on." if with_shaders else "."))
+print(f"Checked {len(files)} files against {len(pieces)} pieces of the game: none in the APK.")

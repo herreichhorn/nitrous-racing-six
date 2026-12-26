@@ -2,11 +2,6 @@
 # Builds the APK and, if asked to, installs it by USB. It holds nothing of the game: the app
 # makes the game's program on the device, from the player's disc (GameBuilder.java).
 #   android/scripts/build_apk.sh [install]
-#
-# RR6_NATIVE_GPU=1 also builds the native renderer (a test). THAT APK HOLDS THE GAME'S SHADERS, translated on this
-# computer: it is for your own devices, never to be passed on. It is made apart from the normal one, as
-# work/build/apk-private/nitrous-racing-six-PRIVATE.apk. Needs macOS, the sources (RR6_NATIVE_SOURCE, a checkout of
-# github.com/stuken/rr6 with its submodules) and XenosRecomp (native/build.sh in RidgeRacer6-Recompilation makes it).
 . "$(dirname "$0")/common.sh"
 need cmake "brew install cmake"
 need ninja "brew install ninja"
@@ -28,22 +23,8 @@ OUT=$WORK/build/apk
 NATIVE=$WORK/build/android
 APK=$OUT/nitrous-racing-six.apk
 KIT=$WORK/build/kit
-NATIVE_GPU=(-DRR6_NATIVE_GPU=OFF)
-SHADERS=()
-if [ "${RR6_NATIVE_GPU:-0}" = 1 ]; then
-    OUT=$WORK/build/apk-private
-    NATIVE=$WORK/build/android-private
-    APK=$OUT/nitrous-racing-six-PRIVATE.apk
-    KIT=$WORK/build/kit-private
-    SOURCE=${RR6_NATIVE_SOURCE:-$ROOT/../nativer-renderer/quelle/rr6}
-    XENOSRECOMP=${RR6_XENOSRECOMP:-$ROOT/../RidgeRacer6-Recompilation/out/build/xenosrecomp/XenosRecomp/XenosRecomp}
-    [ -x "$XENOSRECOMP" ] || die "$XENOSRECOMP is missing."
-    grep -q 'bool stencil' "$SOURCE/thirdparty/plume/plume_render_interface_types.h" ||
-        die "$SOURCE/thirdparty/plume is missing or without native/patches/plume.patch."
-    NATIVE_GPU=(-DRR6_NATIVE_GPU=ON -DRR6_NATIVE_THIRDPARTY="$SOURCE/thirdparty" -DRR6_XENOSRECOMP="$XENOSRECOMP"
-                -DRR6_NATIVE_XEX="$GAME/default.xex")
-    SHADERS=(--with-shaders)
-fi
+NATIVE_SOURCE=${RR6_NATIVE_THIRDPARTY:-$WORK/native}
+[ -f "$NATIVE_SOURCE/plume/CMakeLists.txt" ] || die "Run android/scripts/setup.sh first."
 
 for f in "$NDK/build/cmake/android.toolchain.cmake" "$JAR" "$BT/aapt2" "$BT/d8" "$BT/zipalign" \
          "$BT/apksigner"; do
@@ -58,7 +39,7 @@ cmake -S "$APP/cpp" -B "$NATIVE" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_shared \
     -DCMAKE_BUILD_TYPE=Release \
-    -DREXSDK_DIR="$SDK" -DRR6_GAME_DIR="$GAME_SRC" "${NATIVE_GPU[@]}"
+    -DREXSDK_DIR="$SDK" -DRR6_GAME_DIR="$GAME_SRC" -DRR6_NATIVE_THIRDPARTY="$NATIVE_SOURCE"
 cmake --build "$NATIVE" --parallel "$JOBS" --target main rexglue rexgpu-xenos rex_android_gpu_driver \
     main_hook hook_impl file_redirect_hook gsl_alloc_hook
 
@@ -79,10 +60,10 @@ done
 cp "$COMPILER/llvm" "$LIBS/libllvm_tool.so"
 
 echo "== Kit =="
-python3 "$ROOT/android/scripts/make_kit.py" ${SHADERS[@]+"${SHADERS[@]}"} "$NATIVE" "$KIT" "$COMPILER/resources"
+python3 "$ROOT/android/scripts/make_kit.py" "$NATIVE" "$KIT" "$COMPILER/resources"
 (cd "$KIT" && zip -q -r -X -9 "$OUT/assets/kit.zip" .)
 cp "$KIT/ID" "$OUT/assets/kit.id"
-python3 "$ROOT/android/scripts/collect_licenses.py" "$OUT/assets/licenses" "$NDK"
+python3 "$ROOT/android/scripts/collect_licenses.py" "$OUT/assets/licenses" "$NDK" "$NATIVE_SOURCE"
 
 echo "== App =="
 cp "$ROOT/config/rr6_recomp.toml" "$GAME_SRC/gamecontrollerdb.txt" "$OUT/assets/"
@@ -109,7 +90,7 @@ KEY=$WORK/debug.keystore
 "$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --out "$APK" \
     "$OUT/aligned.apk"
 rm -f "$OUT/base.apk" "$OUT/aligned.apk"
-python3 "$ROOT/android/scripts/check_apk.py" ${SHADERS[@]+"${SHADERS[@]}"} "$APK" "$NATIVE" "$GAME"
+python3 "$ROOT/android/scripts/check_apk.py" "$APK" "$NATIVE" "$GAME"
 ls -lh "$APK"
 
 if [ "${1:-}" = install ]; then

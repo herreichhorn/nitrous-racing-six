@@ -26,6 +26,8 @@ if [ ! -f "$SDK/.nitrous-ready" ]; then
     git -C "$SDK" apply "$ROOT/mac/rexglue-sdk.patch"
     touch "$SDK/.nitrous-ready"
 fi
+"$ROOT/tools/get-native-source.sh" "$WORK/native" "$WORK/RidgeRacer6-Recompilation"
+export RR6_NATIVE_THIRDPARTY=$WORK/native
 cd "$WORK/RidgeRacer6-Recompilation"
 REXSDK_DIR=$SDK ./build-macos.sh "$@"
 REXSDK_DIR=$SDK ./macos/make-package.sh "$ROOT/dist"

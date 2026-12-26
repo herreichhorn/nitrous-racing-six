@@ -66,4 +66,5 @@ SDK if you change it; `tools/export-patches.sh` writes them back to the patches.
 | `android/app` | the Android app: setup, building on the device, controls on the screen, drivers |
 | `game-patches` | our changes to RidgeRacer6-Recompilation: menu, settings, shader list, Mac app |
 | `sdk-patches` | changes to the ReXGlue SDK for Android |
+| `work/RidgeRacer6-Recompilation/native` | the native renderer, part of `game-patches`; see its `README.md` |
 | `mac/rexglue-sdk.patch` | changes to the ReXGlue SDK for the Mac |
