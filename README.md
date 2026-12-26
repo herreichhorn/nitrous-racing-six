@@ -124,7 +124,7 @@ This project stands on the work of others, above all:
   [james2doyle](https://github.com/james2doyle/borderlands-2-android-recomp) for their work on Android
 - [XDroid360](https://github.com/udarmolota/XDroid360) for the idea of building on the device
 
-Much of the code here was written with the help of Claude, an AI model by Anthropic. As mentioned above, a tried my best to make this app safe to use. Also I tried to make sure it runs with as few permissions as possible, not connecting to the internet and designing it to not use any personal data, but you will use it at your own risk, so accordingly I deny any liability for any harm to your hardware or software that might occurr.
+Much of the code here was written with the help of Claude, an AI model by Anthropic. As mentioned above, I tried my best to make this app safe to use. Also I tried to make sure it runs with as few permissions as possible, not connecting to the internet and designing it to not use any personal data, but you will use it at your own risk, so accordingly I deny any liability for any harm to your hardware or software that might occur.
 
 ## Licence
 

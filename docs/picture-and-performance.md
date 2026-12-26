@@ -65,15 +65,21 @@ no late frame was left in three of four test races, and two in the other.
 
 ## Where the efficiency comes from now
 
-**No emulated graphics chip.** Those first versions imitated the console's graphics chip command by command. Now the game's calls
+Those first versions imitated the console's graphics chip command by command. Now the game's calls
 to Direct3D are answered by a renderer that speaks Vulkan. It is based on [stuken's rr6](https://github.com/stuken/rr6).
+
+Time of the graphics chip per frame, in a race at 1280x720:
 
 | | Emulated | Native |
 |---|---|---|
-| MacBook Air M5, 1280x720, time of the graphics chip per frame in a race | 11.5 ms | 6.0 ms |
-| AYN Odin 3, 2560x1440, no anti-aliasing | 44 fps | 60 fps |
+| MacBook Air M5 | 11.5 ms | 6.0 ms |
+| AYN Thor | about 11 ms | about 7.5 ms |
 
-**Not doing work twice.** I then looked at what is drawn in each frame:
+The Thor's times are calculated from the clock and the load of its graphics chip, for its full clock of 680 MHz. They are from
+different races, both with FXAA. On the AYN Odin 3 the frame rate shows the difference: at 2560x1440 without anti-aliasing it
+went from 44 to 60 frames per second.
+
+I then looked at what is drawn in each frame, and took out what was done twice:
 
 - FXAA ran twice, and after a copy of the whole picture. Now it runs once and does the job of that copy.
 - Three more copies of the whole picture are gone. Where the old content is replaced anyway, two images trade places.
@@ -83,32 +89,32 @@ to Direct3D are answered by a renderer that speaks Vulkan. It is based on [stuke
 On the M5 at four times the original width and height this took FXAA frames from 18.5 to 9.0 ms. On the Odin 3 at 2560x1440 with
 FXAA a frame went from about 17 to about 8.6 million clock cycles, half the work for the same picture.
 
-**Waiting without working.** The console's program waits in loops that ask again and again whether something is done. On the
+The console's program waits in loops that ask again and again whether something is done. On the
 Xbox 360 that did no harm; here it kept a processor core at full load. The program now sleeps between the
 questions: 34 % of one core instead of 118 % (M5). How long it sleeps matters too. With half a millisecond instead of a tenth the
 processor wakes up a third as often and needs about half the power in a race: 0.9 instead of 1.7 watts (M5, with the display
 off).
 
-**Effects that pay attention to their cost.** Ambient occlusion is calculated at a limited size and laid over the full picture
+The effects are made to cost little. Ambient occlusion is calculated at a limited size and laid over the full picture
 along the edges of things. The colour looks and the reflections take the place of steps the game has anyway, instead of adding new
-ones. The effects are not free: on a graphics chip that is busy already they can cost more than half as much again.
+ones. They are not free, though: on a graphics chip that is busy already they can cost more than half as much again.
 
 ## How the frames come out evenly
 
 Ridge Racer 6 ties its speed to 60 frames per second. An average of 60 is not enough, though: if one frame stays on the
 display for two refreshes, you see a small jerk.
 
-- **The display sets the pace.** On Android the app asks for the display's 60 Hz mode and lets each refresh release the next
+- On Android the display sets the pace: the app asks for the display's 60 Hz mode and lets each refresh release the next
   frame. A timer of its own, which the app had first, drifts against the display, so that every now and then a frame misses its
   refresh.
-- **Reserve.** A frame has 16.7 ms. Everything above that is saved leaves room for busy scenes.
-- **Building ahead.** The game's shaders are translated while it starts, all 176 of them, in about a quarter of a second on the
+- A frame has 16.7 ms. Everything above that is saved leaves room for busy scenes.
+- The game's shaders are translated while it starts, all 176 of them, in about a quarter of a second on the
   M5. The 151 combinations of shaders and settings that I saw the game use are then prepared in the background, so that
   few have to be built in the middle of a race. On Android the driver's results are kept for the next start.
-- **Counting.** Every 30 seconds the log says how many frames came late, so I do not have to trust my eyes.
+- Every 30 seconds the log says how many frames came late, so I do not have to trust my eyes.
 
 On the Odin 3 at 2560x1440 with FXAA, 1 of about 37,900 frames came late in 14 minutes. At 1920x1080 in *Enhanced* it was 1 in 90
 seconds of racing. On the AYN Thor in *Performance*, at 1280x720, it was 1 of about 7,200 in two minutes.
 
-**What is not perfect:** an effect that appears for the first time can still cause a short stutter, and changing the resolution
+It is not perfect: an effect that appears for the first time can still cause a short stutter, and changing the resolution
 makes the picture hang for up to 0.2 seconds (M5).
